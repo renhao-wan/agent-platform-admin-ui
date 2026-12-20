@@ -1,24 +1,15 @@
 name: build-admin-ui
 
-# 前端变更（main 分支）自动构建并推送镜像；也可在 Actions 手动触发。
-# 部署由平台仓库的 deploy workflow 手动触发，通过 admin_ui_tag 指定本仓库提交的 sha。
+# 只在发布 tag（v*）推送时构建并推送镜像，避免每次 main 提交都产生镜像。
+# 发版：git tag -a v0.5.0 -m "release v0.5.0" && git push origin v0.5.0
+# 部署由独立部署仓库 agent-platform-deploy 的 deploy workflow 手动触发，输入 admin_ui_tag=<tag>。
 on:
-  workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - "src/**"
-      - "nginx/**"
-      - "Dockerfile"
-      - "index.html"
-      - "package.json"
-      - "package-lock.json"
-      - "vite.config.js"
-      - ".dockerignore"
-      - ".github/workflows/**"
+    tags:
+      - "v*"
 
 concurrency:
-  group: build-admin-ui-${{ github.ref }}
+  group: build-admin-ui-${{ github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -50,7 +41,6 @@ jobs:
           context: .
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/agent-platform-admin-ui:${{ github.sha }}
-            ghcr.io/${{ github.repository_owner }}/agent-platform-admin-ui:latest
+            ghcr.io/${{ github.repository_owner }}/agent-platform-admin-ui:${{ github.ref_name }}
           cache-from: type=gha,scope=admin-ui
           cache-to: type=gha,mode=max,scope=admin-ui

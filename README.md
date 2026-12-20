@@ -37,7 +37,7 @@ docker build -t agent-platform-admin-ui:local .
 
 ```bash
 cd ../agent-platform-deploy
-ADMIN_UI_IMAGE=ghcr.io/<owner>/agent-platform-admin-ui:<sha 或 latest> docker compose up -d
+ADMIN_UI_IMAGE=ghcr.io/<owner>/agent-platform-admin-ui:<版本 tag，如 v0.5.0> docker compose up -d
 # 或本地自行构建使用默认 tag：docker build -t agent-platform-admin-ui:local .
 ```
 
@@ -47,7 +47,7 @@ ADMIN_UI_IMAGE=ghcr.io/<owner>/agent-platform-admin-ui:<sha 或 latest> docker c
 
 `.github/workflows/build.yml`：
 
-- `main` 分支改动前端路径（`src/**`、`nginx/**`、`Dockerfile`、依赖等）时自动跑 `npm ci && npm run build` 并推送镜像到 GHCR
-- 也可在 Actions 手动触发；推送 tag 为 `<commit sha>` 与 `latest`
+- 推送 `v*` 发布 tag（如 `git tag -a v0.5.0 -m "release v0.5.0" && git push origin v0.5.0`）时跑 `npm ci && npm run build`，并推送镜像 `ghcr.io/<owner>/agent-platform-admin-ui:v0.5.0`
+- 普通 `main` 提交不构建镜像，也不维护 `latest`；需要重建某个版本时在 Actions 重跑对应 tag 的 workflow
 - 镜像包 `agent-platform-admin-ui` 首次推送后需设为 public，服务器才能 pull
-- 服务器发布由部署仓库 `agent-platform-deploy` 的 workflow 手动触发，通过 `admin_ui_tag` 输入指定本仓库的 commit sha（推荐）或 `latest`
+- 服务器发布由部署仓库 `agent-platform-deploy` 的 workflow 手动触发，通过 `admin_ui_tag` 输入填写本次版本 tag（例如 `v0.5.0`）
