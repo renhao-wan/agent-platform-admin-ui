@@ -5,6 +5,9 @@ const NAME_KEY = 'idt_admin_name'
 const ROLE_KEY = 'idt_admin_role'
 const PERM_KEY = 'idt_admin_permissions'
 
+/** 当前标签页正在查看的调试会话；随登录态一起清理，避免切换账号后沿用上一个账号的会话 */
+export const CHAT_SESSION_KEY = 'idt_admin_chat_session'
+
 function readPermissions() {
   try {
     const parsed = JSON.parse(sessionStorage.getItem(PERM_KEY) || '[]')
@@ -41,6 +44,7 @@ export function clearAuth() {
   sessionStorage.removeItem(NAME_KEY)
   sessionStorage.removeItem(ROLE_KEY)
   sessionStorage.removeItem(PERM_KEY)
+  sessionStorage.removeItem(CHAT_SESSION_KEY)
 }
 
 export function hasPerm(permission) {

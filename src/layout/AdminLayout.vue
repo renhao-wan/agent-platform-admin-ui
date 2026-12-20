@@ -9,7 +9,7 @@
         </div>
       </div>
       <NavMenu />
-      <div class="sidebar-foot">面向存量业务系统的 AI 接入中间件。终端用户入口为飞书机器人。</div>
+      <div class="sidebar-foot">存量业务系统 AI 接入控制台。终端用户入口为飞书机器人。</div>
     </aside>
 
     <header class="topbar">

@@ -25,6 +25,7 @@
           <div style="padding:4px 8px">
             <div class="hint">契约地址：<span class="mono">{{ row.contractUrl }}</span></div>
             <div class="hint">调用基地址：<span class="mono">{{ row.baseUrl || '（未配置）' }}</span></div>
+            <div class="hint">鉴权策略：{{ authTypeLabel(row.authType) }}</div>
             <div class="hint">
               服务凭证：{{ row.serviceKeyConfigured ? '已配置' : '未配置' }}
               <span v-if="row.contractHash" style="margin-left:10px">契约指纹：<span class="mono">{{ row.contractHash }}</span></span>
@@ -93,6 +94,15 @@
         <el-form-item label="调用基地址">
           <el-input v-model="form.baseUrl" placeholder="留空时使用契约地址推导的源站" />
         </el-form-item>
+        <el-form-item label="鉴权策略">
+          <el-select v-model="form.authType" style="width:100%">
+            <el-option label="静态服务凭证头（static-header）" value="static-header" />
+            <el-option label="账号密码登录换 Bearer（login-bearer）" value="login-bearer" />
+          </el-select>
+          <div class="hint" style="margin-top:4px;line-height:1.5">
+            login-bearer 的登录地址、账号密码等策略配置由平台配置文件维护，管理端只选择策略类型。
+          </div>
+        </el-form-item>
         <el-form-item label="凭证头名称">
           <el-input v-model="form.serviceKeyName" placeholder="如 X-Service-Key" />
         </el-form-item>
@@ -144,6 +154,7 @@ const loadError = ref('')
 const syncingAll = ref(false)
 const form = reactive({
   open: false, editing: false, sourceKey: '', contractUrl: '', baseUrl: '',
+  authType: 'static-header',
   serviceKeyName: '', serviceKeyValue: '', enabled: true, submitting: false
 })
 const result = reactive({ open: false, reports: [] })
@@ -175,6 +186,11 @@ function statusLabel(status) {
     case 'RETIRED': return '已下线'
     default: return status || '—'
   }
+}
+
+function authTypeLabel(type) {
+  if (type === 'login-bearer') return '登录换 Bearer（login-bearer）'
+  return '静态凭证头（static-header）'
 }
 
 function formatBreaking(item) {
@@ -229,6 +245,7 @@ function openForm(row) {
   form.sourceKey = row?.sourceKey || ''
   form.contractUrl = row?.contractUrl || ''
   form.baseUrl = row?.baseUrl || ''
+  form.authType = row?.authType || 'static-header'
   form.serviceKeyName = ''
   form.serviceKeyValue = ''
   form.enabled = row ? !!row.enabled : true
@@ -244,6 +261,7 @@ async function submitForm() {
   const payload = {
     contractUrl,
     baseUrl: form.baseUrl.trim() || null,
+    authType: form.authType,
     serviceKeyName: form.serviceKeyName.trim() || null,
     serviceKeyValue: form.serviceKeyValue || null,
     enabled: form.enabled

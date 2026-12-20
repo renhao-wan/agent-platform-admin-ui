@@ -9,15 +9,15 @@
         </div>
       </div>
       <div class="login-intro">
-        <h2>让存量业务系统接上 AI，而不改业务代码。</h2>
-        <p>业务系统只在 OpenAPI 契约里声明权限与敏感操作，平台负责对账出工具、执行点鉴权与人工确认。</p>
+        <h2>存量业务系统接入 AI 的控制台</h2>
+        <p>业务系统通过 OpenAPI 契约声明接口与权限要求；平台据此对账出工具，并在执行前完成权限校验与敏感操作确认。</p>
         <ul class="login-facts">
-          <li><span class="fact-key">契约对账</span><span>业务系统暴露契约，平台自动收敛出可用工具</span></li>
-          <li><span class="fact-key">执行点鉴权</span><span>权限闸门在转发前拦下无权调用</span></li>
-          <li><span class="fact-key">人工确认</span><span>敏感操作挂起，等待发起人明确批准</span></li>
+          <li><span class="fact-key">契约对账</span><span>按来源拉取 OpenAPI 契约，自动收敛可用工具</span></li>
+          <li><span class="fact-key">执行点鉴权</span><span>转发前按权限集合判权，无权调用不会触达业务系统</span></li>
+          <li><span class="fact-key">人工确认</span><span>敏感操作挂起，等待发起人批准或拒绝</span></li>
         </ul>
       </div>
-      <div class="login-foot">终端用户入口是飞书机器人；本控制台仅用于管理员、运维与本地对话调试。</div>
+      <div class="login-foot">终端用户入口为飞书机器人；本控制台供管理员、运维与对话调试使用。</div>
     </aside>
 
     <main class="login-main">
@@ -35,7 +35,7 @@
           <div v-if="error" class="login-error" role="alert">{{ error }}</div>
           <el-button type="primary" class="login-submit" :loading="loading" @click="submit">登录</el-button>
         </el-form>
-        <div class="login-note">账号由管理员在「用户管理」中创建；忘记密码请联系管理员重置。</div>
+        <div class="login-note">账号由管理员在「用户管理」中创建；如无法登录，请联系平台管理员。</div>
       </div>
     </main>
   </div>

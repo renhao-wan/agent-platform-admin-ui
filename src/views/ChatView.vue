@@ -9,47 +9,63 @@
 
     <div class="chat-layout">
       <aside class="chat-side">
-        <el-button type="primary" class="new-chat-btn" :disabled="busy" @click="newChat">新建对话</el-button>
+        <div class="side-head">
+          <span class="side-heading">会话</span>
+          <el-button type="primary" size="small" :icon="Plus" :disabled="busy" @click="newChat">新建对话</el-button>
+        </div>
 
-        <div class="side-label">历史会话</div>
-        <div v-if="!sessions.length" class="hint">还没有历史会话，发送首条消息后会自动保存。</div>
-        <div v-else class="session-list">
-          <div v-for="s in sessions" :key="s.sessionKey" class="session-item"
-               :class="{ active: s.sessionKey === sessionKey }" @click="openSession(s.sessionKey)">
-            <div style="min-width:0;flex:1">
-              <div class="t">{{ s.title || '新对话' }}</div>
-              <div class="d">{{ formatWhen(s.createdAt) }}</div>
+        <div class="session-list-wrap">
+          <div v-if="!sessions.length" class="side-empty">
+            <div class="side-empty-title">暂无历史会话</div>
+            <div class="hint">发送第一条消息后，会话会自动保存在这里。</div>
+          </div>
+          <div v-else class="session-list">
+            <div v-for="s in sessions" :key="s.sessionKey" class="session-item"
+                 :class="{ active: s.sessionKey === sessionKey }" @click="openSession(s.sessionKey)">
+              <div style="min-width:0;flex:1">
+                <div class="t">{{ s.title || '新对话' }}</div>
+                <div class="d">{{ formatWhen(s.createdAt) }}</div>
+              </div>
+              <el-button text size="small" class="del-btn" :disabled="busy"
+                         aria-label="删除会话" @click.stop="removeSession(s.sessionKey)">
+                <el-icon><Delete /></el-icon>
+              </el-button>
             </div>
-            <el-button text size="small" class="del-btn" :disabled="busy"
-                       aria-label="删除会话" @click.stop="removeSession(s.sessionKey)">
-              <el-icon><Delete /></el-icon>
-            </el-button>
           </div>
         </div>
 
-        <div class="side-label">当前会话</div>
-        <div class="hint mono" style="word-break:break-all">{{ sessionKey || '发送首条消息后建立' }}</div>
-        <div v-if="usage" class="hint">
-          累计 {{ Number(usage.totalTokens || 0).toLocaleString('zh-CN') }} tokens（prompt {{ usage.promptTokens }} / completion {{ usage.completionTokens }}，{{ usage.calls }} 次调用）
-        </div>
-
-        <div class="side-label">可用工具（{{ tools.length }}）</div>
-        <div v-if="!tools.length" class="hint">暂无启用工具，请先在「契约来源」完成对账。</div>
-        <div v-else class="tool-list">
-          <div v-for="t in tools" :key="t.name" class="tool-card">
-            <div class="tool-name">
-              <span class="mono">{{ t.name }}</span>
-              <el-tag v-if="t.requiredPermission" size="small">{{ t.requiredPermission }}</el-tag>
+        <div class="side-tools">
+          <button type="button" class="side-toggle" :aria-expanded="toolsOpen" @click="toolsOpen = !toolsOpen">
+            <span class="side-heading">可用工具</span>
+            <span class="side-count">{{ tools.length }}</span>
+            <el-icon class="chevron" :class="{ open: toolsOpen }"><ArrowDown /></el-icon>
+          </button>
+          <div v-if="toolsOpen" class="side-tools-body">
+            <div v-if="!tools.length" class="hint">暂无启用工具，请先在「契约来源」完成对账。</div>
+            <div v-else class="tool-list">
+              <div v-for="t in tools" :key="t.name" class="tool-card">
+                <div class="tool-name">
+                  <span class="mono">{{ t.name }}</span>
+                  <el-tag v-if="t.requiredPermission" size="small">{{ t.requiredPermission }}</el-tag>
+                </div>
+                <div class="tool-desc">{{ t.description }}</div>
+              </div>
             </div>
-            <div class="tool-desc">{{ t.description }}</div>
           </div>
         </div>
       </aside>
 
       <section class="chat-main">
         <div class="chat-meta">
-          <span>traceId</span>
-          <span class="trace-id">
+          <span class="meta-item">
+            <span>会话</span>
+            <span class="mono" :title="sessionKey || ''">{{ sessionShortKey }}</span>
+            <el-button v-if="sessionKey" text size="small" class="copy-btn" aria-label="复制会话标识" @click="copySessionKey">
+              <el-icon><CopyDocument /></el-icon>
+            </el-button>
+          </span>
+          <span class="meta-item">
+            <span>traceId</span>
             <span class="mono">{{ traceId || '—' }}</span>
             <el-button v-if="traceId" text size="small" class="copy-btn" aria-label="复制 traceId" @click="copyTraceId">
               <el-icon><CopyDocument /></el-icon>
@@ -57,6 +73,9 @@
           </span>
           <el-tag size="small" :type="statusType">{{ statusText }}</el-tag>
           <span>工具调用 {{ toolSteps }} 次</span>
+          <span v-if="usage" class="meta-usage" :title="`prompt ${usage.promptTokens} / completion ${usage.completionTokens}`">
+            累计 {{ Number(usage.totalTokens || 0).toLocaleString('zh-CN') }} tokens · {{ usage.calls }} 次调用
+          </span>
           <span class="spacer" />
           <span v-if="errorHint" style="color:var(--negative)">{{ errorHint }}</span>
         </div>
@@ -96,27 +115,26 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref, nextTick } from 'vue'
+import { computed, onMounted, reactive, ref, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { CopyDocument, Delete } from '@element-plus/icons-vue'
+import { ArrowDown, CopyDocument, Delete, Plus } from '@element-plus/icons-vue'
 import BrandMark from '../components/BrandMark.vue'
 import { request, formatWhen } from '../api/http'
-import { auth, clearAuth } from '../stores/auth'
+import { auth, CHAT_SESSION_KEY, clearAuth } from '../stores/auth'
 import { renderMarkdown } from '../utils/markdown'
-
-const SESSION_STORAGE_KEY = 'idt_admin_chat_session'
 
 const router = useRouter()
 const traceEl = ref(null)
 const sessions = ref([])
 const tools = ref([])
-const sessionKey = ref(sessionStorage.getItem(SESSION_STORAGE_KEY) || null)
+const sessionKey = ref(sessionStorage.getItem(CHAT_SESSION_KEY) || null)
 const traceId = ref('')
 const nodes = ref([])
 const usage = ref(null)
 const input = ref('')
 const busy = ref(false)
+const toolsOpen = ref(true)
 const toolSteps = ref(0)
 const statusText = ref('空闲')
 const statusType = ref('info')
@@ -180,7 +198,7 @@ function applyEvent(name, data) {
     case 'session':
       if (data.sessionKey) {
         sessionKey.value = data.sessionKey
-        sessionStorage.setItem(SESSION_STORAGE_KEY, data.sessionKey)
+        sessionStorage.setItem(CHAT_SESSION_KEY, data.sessionKey)
       }
       if (data.traceId) traceId.value = data.traceId
       loadSessions()
@@ -285,6 +303,18 @@ async function loadTools() {
   }
 }
 
+const sessionShortKey = computed(() => (sessionKey.value ? sessionKey.value.slice(0, 8) : '—'))
+
+async function copySessionKey() {
+  if (!sessionKey.value) return
+  try {
+    await navigator.clipboard.writeText(sessionKey.value)
+    ElMessage.success('会话标识已复制')
+  } catch (_) {
+    ElMessage.info(`会话标识：${sessionKey.value}`)
+  }
+}
+
 async function copyTraceId() {
   if (!traceId.value) return
   try {
@@ -308,7 +338,7 @@ function resetTrace() {
 function newChat() {
   if (busy.value) return
   sessionKey.value = null
-  sessionStorage.removeItem(SESSION_STORAGE_KEY)
+  sessionStorage.removeItem(CHAT_SESSION_KEY)
   usage.value = null
   input.value = ''
   resetTrace()
@@ -316,11 +346,15 @@ function newChat() {
 
 async function openSession(key) {
   if (busy.value || key === sessionKey.value) return
+  await loadSession(key)
+}
+
+async function loadSession(key) {
   try {
     const messages = await request(`/api/v1/sessions/${encodeURIComponent(key)}/messages`)
     resetTrace()
     sessionKey.value = key
-    sessionStorage.setItem(SESSION_STORAGE_KEY, key)
+    sessionStorage.setItem(CHAT_SESSION_KEY, key)
     for (const m of messages || []) {
       if (m.role === 'USER') {
         nodes.value.push(makeNode('user', `用户 · ${formatWhen(m.createdAt)}`, m.content || '', { tagType: 'primary' }))
@@ -467,6 +501,11 @@ async function send() {
 
 onMounted(async () => {
   await Promise.all([loadSessions(), loadTools()])
-  if (sessionKey.value) await refreshUsage()
+  if (sessionKey.value) {
+    const saved = sessionKey.value
+    sessionKey.value = null
+    sessionStorage.removeItem(CHAT_SESSION_KEY)
+    await loadSession(saved)
+  }
 })
 </script>

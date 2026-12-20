@@ -24,13 +24,6 @@ export async function request(path, options = {}) {
   }
 
   const resp = await fetch(path, init)
-  if (resp.status === 401) {
-    clearAuth()
-    if (router.currentRoute.value.path !== '/login') {
-      router.replace({ path: '/login', query: { redirect: router.currentRoute.value.fullPath } })
-    }
-    throw new Error('登录已过期，请重新登录')
-  }
 
   const contentType = resp.headers.get('content-type') || ''
   let payload = null
@@ -42,8 +35,18 @@ export async function request(path, options = {}) {
     }
   }
 
+  const isLoginRequest = path === '/api/v1/auth/login'
+  if (resp.status === 401 && !isLoginRequest) {
+    clearAuth()
+    if (router.currentRoute.value.path !== '/login') {
+      router.replace({ path: '/login', query: { redirect: router.currentRoute.value.fullPath } })
+    }
+    throw new Error('登录已过期，请重新登录')
+  }
+
   if (!resp.ok) {
-    const message = (payload && payload.message) || `请求失败（HTTP ${resp.status}）`
+    const fallback = isLoginRequest && resp.status === 401 ? '用户名或密码错误' : `请求失败（HTTP ${resp.status}）`
+    const message = (payload && payload.message) || fallback
     const error = new Error(message)
     error.status = resp.status
     error.payload = payload
