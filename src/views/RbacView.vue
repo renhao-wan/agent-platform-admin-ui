@@ -55,8 +55,7 @@ const PERM_DESC = {
   'admin:console': '用户/映射/身份/调用方管理',
   'admin:rbac': '角色权限配置',
   'admin:source': '契约来源管理',
-  'admin:tool': '工具启停',
-  'admin:knowledge': '知识检索与索引重建'
+  'admin:tool': '工具启停'
 }
 
 const roles = ref([])

@@ -4,7 +4,7 @@
       <div>
         <h1>模型配置</h1>
         <div class="sub">
-          对话模型与知识库向量模型保存在平台数据库，保存后下一次请求即生效，无需重启。API Key 只写不读：留空表示保持原密钥不变。
+          对话模型保存在平台数据库，保存后下一次请求即生效，无需重启。API Key 只写不读：留空表示保持原密钥不变。
         </div>
       </div>
       <div>
@@ -49,9 +49,6 @@
 
         <div class="hint">
           最近更新：{{ formatWhen(item.updatedAt) }}
-          <span v-if="item.capability === 'embedding'" style="margin-left:12px">
-            向量维度由部署配置固定（1024），更换模型需保证维度一致；切换模型后需重建知识索引。
-          </span>
         </div>
       </div>
     </div>
@@ -72,11 +69,6 @@ const META = {
     title: '对话模型',
     desc: '驱动 ReAct 循环与工具决策的 OpenAI 兼容对话端点（默认 DeepSeek），所有对话调试与飞书对话共用。',
     modelPlaceholder: 'deepseek-flash'
-  },
-  embedding: {
-    title: '知识库向量模型',
-    desc: '知识库索引与检索使用的 embedding 端点（默认 SiliconFlow），未配置密钥时知识检索不可用。',
-    modelPlaceholder: 'BAAI/bge-m3'
   }
 }
 

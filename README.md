@@ -5,11 +5,11 @@
 - Vue 3 + Vite + Element Plus 单页应用
 - 镜像内 nginx 只负责托管 SPA 静态产物（history fallback、静态资源缓存、`/healthz`）
 - 入口网关（TLS、Basic Auth、`/api/` 与 `/admin/` 反代、SSE 不缓冲策略）由独立部署仓库 `agent-platform-deploy` 维护，不在本仓库
-- 前端 history 路由避开 `/api`、`/admin`：用 `/chat`、`/users`、`/rbac`、`/mappings`、`/identities`、`/clients`、`/sources`、`/tools`、`/knowledge`
+- 前端 history 路由避开 `/api`、`/admin`：用 `/chat`、`/users`、`/rbac`、`/mappings`、`/identities`、`/clients`、`/sources`、`/tools`、`/models`
 
 ## 页面
 
-登录、对话调试（历史会话 + SSE 轨迹 + 敏感操作确认 + token 用量）、用户管理、角色权限（RBAC）、业务系统映射（含 CSV 导入）、入站身份绑定、调用方、契约来源、工具目录、知识检索。
+登录、对话调试（历史会话 + SSE 轨迹 + 敏感操作确认 + token 用量）、用户管理、角色权限（RBAC）、业务系统映射（含 CSV 导入）、入站身份绑定、调用方、契约来源、工具目录、模型配置。
 
 后端管理接口（`/admin/**`）在平台仓库 `agent-platform` 中维护；本仓库只按同源相对路径调用，不包含后端代码。
 
@@ -22,7 +22,7 @@ npm ci
 npm run dev        # http://localhost:5173，/api 与 /admin 代理到 http://localhost:8000
 ```
 
-先启动平台后端（在部署仓库 `agent-platform-deploy` 中启动 pgvector 与 agent-platform；本地后端监听 `127.0.0.1:8000`）。种子账号：`admin/admin123`、`staff01/staff123`。
+先启动平台后端（在部署仓库 `agent-platform-deploy` 中启动 postgres 与 agent-platform；本地后端监听 `127.0.0.1:8000`）。种子账号：`admin/admin123`、`staff01/staff123`。
 
 ## 构建与镜像
 

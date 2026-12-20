@@ -1458,7 +1458,7 @@ body {
 }
 
 /* ------------------------------------------------------------------ */
-/* 角色权限 / 知识检索 / 统计                                             */
+/* 角色权限 / 统计                                                       */
 /* ------------------------------------------------------------------ */
 
 .role-grid {
@@ -1538,41 +1538,6 @@ body {
   color: var(--text);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-}
-
-.kb-hit {
-  margin-bottom: 12px;
-  padding: 14px 16px;
-  background: #ffffff;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-}
-
-.kb-hit .kb-head {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.kb-hit .kb-title {
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.kb-hit .kb-score {
-  margin-left: auto;
-  color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.kb-hit .node-content {
-  color: #3a3e41;
-  font-size: 13px;
 }
 
 /* ------------------------------------------------------------------ */
