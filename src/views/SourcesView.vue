@@ -2,7 +2,7 @@
   <div class="page-card">
     <div class="page-head">
       <div>
-        <h2>契约来源</h2>
+        <h1>契约来源</h1>
         <div class="sub">登记业务系统的 OpenAPI 契约地址，平台按来源持续对账出工具。契约新增/修改/删除自动收敛，人工启停（工具目录页）不会被覆盖。</div>
       </div>
       <div>
@@ -19,7 +19,7 @@
       <span class="hint">共 {{ filtered.length }} 个来源</span>
     </div>
 
-    <el-table v-loading="loading" :data="filtered" border stripe row-key="sourceKey">
+    <el-table v-loading="loading" :data="filtered" row-key="sourceKey" empty-text="还没有登记契约来源">
       <el-table-column type="expand">
         <template #default="{ row }">
           <div style="padding:4px 8px">
@@ -30,7 +30,7 @@
               <span v-if="row.contractHash" style="margin-left:10px">契约指纹：<span class="mono">{{ row.contractHash }}</span></span>
             </div>
             <div class="hint">最近尝试：{{ formatWhen(row.lastAttemptAt) }} · 最近成功：{{ formatWhen(row.lastSuccessAt) }}</div>
-            <div v-if="row.lastError" style="color:#dc2626;margin-top:6px;font-size:13px">
+            <div v-if="row.lastError" style="color:var(--negative);margin-top:6px;font-size:13px">
               最近错误：{{ row.lastError }}
             </div>
             <div v-if="row.staleTools?.length" style="margin-top:6px">
@@ -54,7 +54,7 @@
       </el-table-column>
       <el-table-column label="状态" width="110">
         <template #default="{ row }">
-          <el-tag size="small" :type="statusType(row.status)">{{ row.status }}</el-tag>
+          <el-tag size="small" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="启用" width="90">
@@ -62,12 +62,12 @@
           <el-tag size="small" :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '启用' : '停用' }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="工具数" width="90">
+      <el-table-column label="工具数" width="90" align="right">
         <template #default="{ row }">{{ row.toolCount }}</template>
       </el-table-column>
-      <el-table-column label="最近对账变化" min-width="200">
+      <el-table-column label="最近对账变化" min-width="240">
         <template #default="{ row }">
-          <span class="hint">新增 {{ row.lastAdded }} · 更新 {{ row.lastUpdated }} · 下线 {{ row.lastStale }} · 破坏 {{ row.lastBreaking }}</span>
+          <span class="hint" style="white-space:nowrap">新增 {{ row.lastAdded }} · 更新 {{ row.lastUpdated }} · 下线 {{ row.lastStale }} · 破坏 {{ row.lastBreaking }}</span>
         </template>
       </el-table-column>
       <el-table-column label="最近成功" width="160">
@@ -112,11 +112,11 @@
     </el-dialog>
 
     <el-dialog v-model="result.open" title="对账结果" width="720px">
-      <el-table :data="result.reports" border stripe max-height="420">
+      <el-table :data="result.reports" max-height="420" empty-text="没有对账结果">
         <el-table-column prop="sourceKey" label="来源" min-width="130" />
-        <el-table-column label="状态" width="100">
+        <el-table-column label="状态" width="110">
           <template #default="{ row }">
-            <el-tag size="small" :type="statusType(row.status)">{{ row.status }}</el-tag>
+            <el-tag size="small" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="新增/更新/未变/下线/破坏" min-width="190">
@@ -125,7 +125,7 @@
           </template>
         </el-table-column>
         <el-table-column label="错误" min-width="160">
-          <template #default="{ row }"><span :style="{ color: row.error ? '#dc2626' : '' }">{{ row.error || '—' }}</span></template>
+          <template #default="{ row }"><span :style="{ color: row.error ? 'var(--negative)' : '' }">{{ row.error || '—' }}</span></template>
         </el-table-column>
       </el-table>
     </el-dialog>
@@ -163,6 +163,17 @@ function statusType(status) {
     case 'CONFLICT':
     case 'BUSY': return 'warning'
     default: return 'info'
+  }
+}
+
+function statusLabel(status) {
+  switch (status) {
+    case 'OK': return '对账正常'
+    case 'FAILED': return '对账失败'
+    case 'CONFLICT': return '契约冲突'
+    case 'BUSY': return '对账中'
+    case 'RETIRED': return '已下线'
+    default: return status || '—'
   }
 }
 

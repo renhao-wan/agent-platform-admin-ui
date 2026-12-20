@@ -2,7 +2,7 @@
   <div class="page-card">
     <div class="page-head">
       <div>
-        <h2>用户管理</h2>
+        <h1>用户管理</h1>
         <div class="sub">创建账号、停用/启用、调整角色。停用会立即在下一个请求生效；密码只在创建时设置。</div>
       </div>
       <div>
@@ -13,13 +13,13 @@
 
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
 
-    <el-table v-loading="loading" :data="users" border stripe>
-      <el-table-column prop="id" label="ID" width="80" />
+    <el-table v-loading="loading" :data="users" empty-text="暂无用户">
+      <el-table-column prop="id" label="ID" width="80" align="right" />
       <el-table-column prop="username" label="用户名" min-width="140" />
       <el-table-column label="角色" min-width="210">
         <template #default="{ row }">
-          <el-select :model-value="row.role" size="small" style="width:190px" @change="val => changeRole(row, val)">
-            <el-option v-for="r in roleOptions" :key="r.code" :label="`${r.name}（${r.code}）`" :value="r.code" />
+          <el-select :model-value="row.role" size="small" style="width:140px" @change="val => changeRole(row, val)">
+            <el-option v-for="r in roleOptions" :key="r.code" :label="r.name" :value="r.code" />
           </el-select>
         </template>
       </el-table-column>
@@ -48,7 +48,7 @@
         </el-form-item>
         <el-form-item label="角色" required>
           <el-select v-model="create.role" style="width:100%">
-            <el-option v-for="r in roleOptions" :key="r.code" :label="`${r.name}（${r.code}）`" :value="r.code" />
+            <el-option v-for="r in roleOptions" :key="r.code" :label="r.name" :value="r.code" />
           </el-select>
         </el-form-item>
       </el-form>
@@ -150,8 +150,9 @@ async function toggleEnabled(row, enabled) {
 
 async function changeRole(row, role) {
   if (role === row.role) return
+  const roleName = code => (roleOptions.value.find(r => r.code === code) || {}).name || code
   try {
-    await ElMessageBox.confirm(`确认把「${row.username}」的角色改为 ${role}？`, '修改角色', {
+    await ElMessageBox.confirm(`确认把「${row.username}」的角色改为「${roleName(role)}」？`, '修改角色', {
       type: 'warning', confirmButtonText: '确认修改', cancelButtonText: '取消'
     })
   } catch (_) {

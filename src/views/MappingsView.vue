@@ -2,7 +2,7 @@
   <div class="page-card">
     <div class="page-head">
       <div>
-        <h2>业务系统映射</h2>
+        <h1>业务系统映射</h1>
         <div class="sub">平台用户 → 业务系统用户号（出站映射）。工具转发时用它填 X-On-Behalf-Of-User；查不到映射会 fail-closed，不会退回平台 uid。</div>
       </div>
       <div>
@@ -21,9 +21,9 @@
 
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
 
-    <el-table v-loading="loading" :data="mappings" border stripe>
+    <el-table v-loading="loading" :data="mappings" empty-text="暂无映射，新增或导入后在这里查看">
       <el-table-column prop="sourceKey" label="来源标识" min-width="150" />
-      <el-table-column prop="userId" label="平台用户 ID" width="120" />
+      <el-table-column prop="userId" label="平台用户 ID" width="120" align="right" />
       <el-table-column prop="externalUserId" label="业务系统用户号" min-width="180" />
       <el-table-column label="更新时间" width="170">
         <template #default="{ row }">{{ formatWhen(row.updatedAt) }}</template>

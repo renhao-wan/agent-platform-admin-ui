@@ -1,71 +1,97 @@
 <template>
-  <div class="chat-layout">
-    <aside class="chat-side">
-      <el-button type="primary" :disabled="busy" @click="newChat">新建对话</el-button>
-
-      <h4>历史会话</h4>
-      <div v-if="!sessions.length" class="hint">暂无历史会话</div>
-      <div v-for="s in sessions" :key="s.sessionKey" class="session-item"
-           :class="{ active: s.sessionKey === sessionKey }" @click="openSession(s.sessionKey)">
-        <div style="min-width:0;flex:1">
-          <div class="t">{{ s.title || '新对话' }}</div>
-          <div class="d">{{ formatWhen(s.createdAt) }}</div>
-        </div>
-        <el-button text size="small" :disabled="busy" @click.stop="removeSession(s.sessionKey)">删</el-button>
+  <div class="chat-page">
+    <div class="page-head">
+      <div>
+        <h1>对话调试</h1>
+        <div class="sub">用当前账号发起真实对话，观察决策计划、工具调用与人工确认；与飞书入口共用同一套会话、权限闸门和指标。</div>
       </div>
+    </div>
 
-      <h4>当前会话</h4>
-      <div class="hint mono" style="word-break:break-all">{{ sessionKey || '（发送首条消息后建立）' }}</div>
-      <div v-if="usage" class="hint">
-        累计 {{ usage.totalTokens }} tokens（prompt {{ usage.promptTokens }} / completion {{ usage.completionTokens }}，{{ usage.calls }} 次）
-      </div>
+    <div class="chat-layout">
+      <aside class="chat-side">
+        <el-button type="primary" class="new-chat-btn" :disabled="busy" @click="newChat">新建对话</el-button>
 
-      <h4>可用工具（{{ tools.length }}）</h4>
-      <div v-if="!tools.length" class="hint">暂无启用工具</div>
-      <div v-for="t in tools" :key="t.name" class="hint" style="margin-bottom:6px">
-        <span class="mono" style="color:#303133">{{ t.name }}</span>
-        <el-tag v-if="t.requiredPermission" size="small" type="info" style="margin-left:4px">
-          {{ t.requiredPermission }}
-        </el-tag>
-        <div>{{ t.description }}</div>
-      </div>
-    </aside>
-
-    <section class="chat-main">
-      <div class="chat-meta">
-        <span>traceId：<span class="mono">{{ traceId || '—' }}</span></span>
-        <el-tag size="small" :type="statusType">{{ statusText }}</el-tag>
-        <span>工具调用 {{ toolSteps }} 次</span>
-        <span v-if="errorHint" style="color:#dc2626">{{ errorHint }}</span>
-      </div>
-
-      <div ref="traceEl" class="chat-trace">
-        <div v-if="!nodes.length" class="chat-empty">
-          输入问题开始调试。SSE 事件会按阶段展示决策计划、工具调用、确认请求与最终回答。
-        </div>
-        <div v-for="(node, idx) in nodes" :key="idx" class="trace-node" :class="node.type">
-          <div class="node-head">
-            <el-tag size="small" :type="node.tagType || 'info'">{{ node.label }}</el-tag>
-            <span>{{ node.time }}</span>
-            <span v-if="node.meta">{{ node.meta }}</span>
+        <div class="side-label">历史会话</div>
+        <div v-if="!sessions.length" class="hint">还没有历史会话，发送首条消息后会自动保存。</div>
+        <div v-else class="session-list">
+          <div v-for="s in sessions" :key="s.sessionKey" class="session-item"
+               :class="{ active: s.sessionKey === sessionKey }" @click="openSession(s.sessionKey)">
+            <div style="min-width:0;flex:1">
+              <div class="t">{{ s.title || '新对话' }}</div>
+              <div class="d">{{ formatWhen(s.createdAt) }}</div>
+            </div>
+            <el-button text size="small" class="del-btn" :disabled="busy"
+                       aria-label="删除会话" @click.stop="removeSession(s.sessionKey)">
+              <el-icon><Delete /></el-icon>
+            </el-button>
           </div>
-          <div v-if="node.type === 'answer'" class="node-content" v-html="renderMarkdown(node.content)" />
-          <div v-else class="node-content" :class="{ 'tool-error': node.error }">{{ node.content }}</div>
         </div>
-      </div>
 
-      <div v-if="confirm.open" class="confirm-box">
-        <div class="msg">敏感操作需要人工确认：<b>{{ confirm.message }}</b></div>
-        <el-button type="primary" :loading="confirm.submitting" @click="confirmAction(true)">允许执行</el-button>
-        <el-button :loading="confirm.submitting" @click="confirmAction(false)">拒绝</el-button>
-      </div>
+        <div class="side-label">当前会话</div>
+        <div class="hint mono" style="word-break:break-all">{{ sessionKey || '发送首条消息后建立' }}</div>
+        <div v-if="usage" class="hint">
+          累计 {{ Number(usage.totalTokens || 0).toLocaleString('zh-CN') }} tokens（prompt {{ usage.promptTokens }} / completion {{ usage.completionTokens }}，{{ usage.calls }} 次调用）
+        </div>
 
-      <div class="chat-composer">
-        <el-input v-model="input" type="textarea" :rows="2" resize="none" :disabled="busy"
-                  placeholder="输入问题，Ctrl + Enter 发送" @keydown.ctrl.enter.prevent="send" />
-        <el-button type="primary" :loading="busy" :disabled="busy || !input.trim()" @click="send">发送</el-button>
-      </div>
-    </section>
+        <div class="side-label">可用工具（{{ tools.length }}）</div>
+        <div v-if="!tools.length" class="hint">暂无启用工具，请先在「契约来源」完成对账。</div>
+        <div v-else class="tool-list">
+          <div v-for="t in tools" :key="t.name" class="tool-card">
+            <div class="tool-name">
+              <span class="mono">{{ t.name }}</span>
+              <el-tag v-if="t.requiredPermission" size="small">{{ t.requiredPermission }}</el-tag>
+            </div>
+            <div class="tool-desc">{{ t.description }}</div>
+          </div>
+        </div>
+      </aside>
+
+      <section class="chat-main">
+        <div class="chat-meta">
+          <span>traceId</span>
+          <span class="trace-id">
+            <span class="mono">{{ traceId || '—' }}</span>
+            <el-button v-if="traceId" text size="small" class="copy-btn" aria-label="复制 traceId" @click="copyTraceId">
+              <el-icon><CopyDocument /></el-icon>
+            </el-button>
+          </span>
+          <el-tag size="small" :type="statusType">{{ statusText }}</el-tag>
+          <span>工具调用 {{ toolSteps }} 次</span>
+          <span class="spacer" />
+          <span v-if="errorHint" style="color:var(--negative)">{{ errorHint }}</span>
+        </div>
+
+        <div ref="traceEl" class="chat-trace">
+          <div v-if="!nodes.length" class="chat-empty">
+            <BrandMark class="empty-mark" />
+            <div class="empty-title">开始一次调试对话</div>
+            <div>输入问题后，这里会按阶段展示决策计划、工具调用、确认请求与最终回答；traceId 与后端日志、SSE 事件一一对应。</div>
+          </div>
+          <div v-for="(node, idx) in nodes" :key="idx" class="trace-node" :class="node.type">
+            <div class="node-head">
+              <el-tag size="small" :type="node.tagType || 'info'">{{ node.label }}</el-tag>
+              <span>{{ node.time }}</span>
+              <span v-if="node.meta" class="node-meta">{{ node.meta }}</span>
+            </div>
+            <div v-if="node.type === 'answer'" class="node-content" v-html="renderMarkdown(node.content)" />
+            <div v-else-if="node.content" class="node-content" :class="{ 'tool-error': node.error }">{{ node.content }}</div>
+          </div>
+        </div>
+
+        <div v-if="confirm.open" class="confirm-box">
+          <div class="confirm-title">敏感操作需要人工确认</div>
+          <div class="msg">{{ confirm.message }}</div>
+          <el-button type="primary" :loading="confirm.submitting" @click="confirmAction(true)">允许执行</el-button>
+          <el-button :loading="confirm.submitting" @click="confirmAction(false)">拒绝</el-button>
+        </div>
+
+        <div class="chat-composer">
+          <el-input v-model="input" type="textarea" :rows="2" resize="none" :disabled="busy"
+                    placeholder="输入问题，Ctrl + Enter 发送" @keydown.ctrl.enter.prevent="send" />
+          <el-button type="primary" class="send-btn" :loading="busy" :disabled="busy || !input.trim()" @click="send">发送</el-button>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -73,6 +99,8 @@
 import { onMounted, reactive, ref, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { CopyDocument, Delete } from '@element-plus/icons-vue'
+import BrandMark from '../components/BrandMark.vue'
 import { request, formatWhen } from '../api/http'
 import { auth, clearAuth } from '../stores/auth'
 import { renderMarkdown } from '../utils/markdown'
@@ -217,7 +245,10 @@ function applyEvent(name, data) {
       if (data.steps != null) parts.push(`${data.steps} 步`)
       if (data.elapsedMs != null) parts.push(`${(data.elapsedMs / 1000).toFixed(1)} 秒`)
       if (data.totalTokens != null) parts.push(`${Number(data.totalTokens).toLocaleString('zh-CN')} tokens`)
-      nodes.value.push(makeNode('done', '本轮完成', parts.length ? `本轮完成 · ${parts.join(' · ')}` : '本轮执行结束'))
+      nodes.value.push(makeNode('done', '本轮完成', '', {
+        tagType: 'success',
+        meta: parts.length ? parts.join(' · ') : '本轮执行结束'
+      }))
       break
     }
     default:
@@ -251,6 +282,16 @@ async function loadTools() {
     tools.value = await request('/api/v1/tools')
   } catch (_) {
     tools.value = []
+  }
+}
+
+async function copyTraceId() {
+  if (!traceId.value) return
+  try {
+    await navigator.clipboard.writeText(traceId.value)
+    ElMessage.success('traceId 已复制')
+  } catch (_) {
+    ElMessage.info(`traceId：${traceId.value}`)
   }
 }
 

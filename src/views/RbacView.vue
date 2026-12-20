@@ -2,7 +2,7 @@
   <div class="page-card">
     <div class="page-head">
       <div>
-        <h2>角色权限</h2>
+        <h1>角色权限</h1>
         <div class="sub">平台内置权限码与业务契约声明的权限码汇总在这里；按角色勾选后保存，下一个请求生效。</div>
       </div>
       <el-button @click="load">刷新</el-button>
@@ -16,8 +16,8 @@
       <div v-for="role in roles" :key="role.code" class="role-card">
         <div class="role-head">
           <div>
-            <b>{{ role.name }}</b>
-            <span class="mono hint" style="margin-left:6px">{{ role.code }}</span>
+            <b class="role-name">{{ role.name }}</b>
+            <span class="role-code mono" style="margin-left:6px">{{ role.code }}</span>
             <el-tag v-if="role.builtin" size="small" type="info" style="margin-left:6px">内置</el-tag>
           </div>
           <el-button type="primary" size="small" :loading="saving[role.code]"
@@ -131,34 +131,3 @@ async function save(code) {
 
 onMounted(load)
 </script>
-
-<style scoped>
-.role-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 14px;
-}
-.role-card {
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 14px 16px;
-  background: #fafbfd;
-}
-.role-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-.perm-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 10px;
-}
-.add-row {
-  display: flex;
-  gap: 8px;
-}
-</style>

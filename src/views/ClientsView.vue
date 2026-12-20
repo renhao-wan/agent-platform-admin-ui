@@ -2,7 +2,7 @@
   <div class="page-card">
     <div class="page-head">
       <div>
-        <h2>调用方</h2>
+        <h1>调用方</h1>
         <div class="sub">API 客户端隔离不同入口（console / feishu 等）。客户端密钥只在创建成功时展示一次明文，库内只存摘要。</div>
       </div>
       <div>
@@ -13,8 +13,10 @@
 
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
 
-    <el-table v-loading="loading" :data="clients" border stripe>
-      <el-table-column prop="clientId" label="clientId" min-width="140" />
+    <el-table v-loading="loading" :data="clients" empty-text="还没有调用方">
+      <el-table-column label="clientId" min-width="140">
+        <template #default="{ row }"><span class="mono">{{ row.clientId }}</span></template>
+      </el-table-column>
       <el-table-column prop="name" label="名称" min-width="150" />
       <el-table-column label="状态" width="110">
         <template #default="{ row }">
@@ -77,9 +79,11 @@
           <div class="stat-chip"><b>{{ detail.usage.completionTokens }}</b>completion</div>
           <div class="stat-chip"><b>{{ detail.usage.calls }}</b>调用次数</div>
         </div>
-        <el-table :data="detail.sessions" border stripe max-height="360">
-          <el-table-column prop="sessionKey" label="会话标识" min-width="220" />
-          <el-table-column prop="userId" label="用户 ID" width="100" />
+        <el-table :data="detail.sessions" max-height="360" empty-text="该调用方暂无会话">
+          <el-table-column prop="sessionKey" label="会话标识" min-width="220">
+            <template #default="{ row }"><span class="mono">{{ row.sessionKey }}</span></template>
+          </el-table-column>
+          <el-table-column prop="userId" label="用户 ID" width="100" align="right" />
           <el-table-column prop="clientId" label="调用方" width="120" />
           <el-table-column label="创建时间" width="170">
             <template #default="{ row }">{{ formatWhen(row.createdAt) }}</template>

@@ -2,7 +2,7 @@
   <div class="page-card">
     <div class="page-head">
       <div>
-        <h2>工具目录</h2>
+        <h1>工具目录</h1>
         <div class="sub">工具定义由业务系统契约对账写入，这里只读并做人工启停；契约状态（是否仍存在）与人工状态（是否启用）相互独立。</div>
       </div>
       <el-button @click="load">刷新</el-button>
@@ -19,7 +19,8 @@
       <span class="hint">共 {{ filtered.length }} / {{ tools.length }} 个工具</span>
     </div>
 
-    <el-table v-loading="loading" :data="filtered" border stripe>
+    <el-table v-loading="loading" :data="filtered"
+              :empty-text="tools.length ? '没有匹配的工具，试试清除筛选条件' : '暂无工具，请先到「契约来源」完成一次对账'">
       <el-table-column label="工具名" min-width="200">
         <template #default="{ row }">
           <span class="mono">{{ row.name }}</span>
@@ -35,7 +36,7 @@
       <el-table-column prop="sourceKey" label="来源" width="140" />
       <el-table-column label="权限要求" min-width="150">
         <template #default="{ row }">
-          <el-tag v-if="row.requiredPermission" size="small" type="warning">{{ row.requiredPermission }}</el-tag>
+          <el-tag v-if="row.requiredPermission" size="small">{{ row.requiredPermission }}</el-tag>
           <span v-else class="hint">无</span>
         </template>
       </el-table-column>

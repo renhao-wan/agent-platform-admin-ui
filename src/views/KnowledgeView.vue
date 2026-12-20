@@ -2,7 +2,7 @@
   <div class="page-card">
     <div class="page-head">
       <div>
-        <h2>知识检索</h2>
+        <h1>知识检索</h1>
         <div class="sub">用指定角色跑一次真实检索，观察命中片段与 SQL 级权限过滤效果（例如切换 STAFF 验证受限文档不可见）。</div>
       </div>
       <div>
@@ -24,8 +24,12 @@
       <el-button type="primary" :loading="searching" @click="search">检索</el-button>
     </div>
 
+    <div v-if="!result && !error && !searching" class="hint" style="margin-top:8px">
+      输入检索问题并点击「检索」，这里会显示命中片段、评分与检索模式。
+    </div>
+
     <div v-if="result" class="stats-row">
-      <div class="stat-chip"><b>模式</b>{{ result.mode || '—' }}</div>
+      <div class="stat-chip"><b>模式</b>{{ modeLabel(result.mode) }}</div>
       <div class="stat-chip"><b>耗时</b>{{ result.elapsedMs ?? '—' }} ms</div>
       <div class="stat-chip"><b>命中</b>{{ result.hits?.length || 0 }} 条</div>
     </div>
@@ -55,6 +59,16 @@ const searching = ref(false)
 const reindexing = ref(false)
 const error = ref('')
 const result = ref(null)
+
+function modeLabel(mode) {
+  switch (mode) {
+    case 'vector': return '向量检索'
+    case 'keyword': return '关键词兜底'
+    case 'empty': return '无结果'
+    case 'error': return '检索异常'
+    default: return mode || '—'
+  }
+}
 
 function formatScore(score) {
   if (score == null) return '—'

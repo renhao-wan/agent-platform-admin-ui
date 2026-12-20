@@ -1,0 +1,74 @@
+<template>
+  <nav class="nav" aria-label="主导航">
+    <div v-for="group in groups" :key="group.label" class="nav-group">
+      <div class="nav-group-label">{{ group.label }}</div>
+      <router-link
+        v-for="item in group.items"
+        :key="item.to"
+        :to="item.to"
+        class="nav-item"
+        :class="{ 'is-active': route.path === item.to }"
+        @click="emit('navigate')"
+      >
+        <el-icon><component :is="item.icon" /></el-icon>
+        <span>{{ item.label }}</span>
+      </router-link>
+    </div>
+  </nav>
+</template>
+
+<script setup>
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import {
+  ChatDotRound,
+  Connection,
+  Key,
+  Lock,
+  Monitor,
+  Search,
+  Share,
+  Tools,
+  User
+} from '@element-plus/icons-vue'
+import { hasPerm } from '../stores/auth'
+
+const emit = defineEmits(['navigate'])
+const route = useRoute()
+
+const allGroups = [
+  {
+    label: '工作台',
+    items: [
+      { to: '/chat', label: '对话调试', icon: ChatDotRound }
+    ]
+  },
+  {
+    label: '接入治理',
+    items: [
+      { to: '/sources', label: '契约来源', icon: Connection, perm: 'admin:source' },
+      { to: '/tools', label: '工具目录', icon: Tools, perm: 'admin:tool' },
+      { to: '/mappings', label: '业务系统映射', icon: Share, perm: 'admin:console' },
+      { to: '/identities', label: '入站身份绑定', icon: Key, perm: 'admin:console' },
+      { to: '/clients', label: '调用方', icon: Monitor, perm: 'admin:console' },
+      { to: '/knowledge', label: '知识检索', icon: Search, perm: 'admin:knowledge' }
+    ]
+  },
+  {
+    label: '账号与权限',
+    items: [
+      { to: '/users', label: '用户管理', icon: User, perm: 'admin:console' },
+      { to: '/rbac', label: '角色权限', icon: Lock, perm: 'admin:rbac' }
+    ]
+  }
+]
+
+const groups = computed(() =>
+  allGroups
+    .map(group => ({
+      ...group,
+      items: group.items.filter(item => !item.perm || hasPerm(item.perm))
+    }))
+    .filter(group => group.items.length)
+)
+</script>

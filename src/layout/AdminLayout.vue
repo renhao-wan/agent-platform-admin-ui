@@ -1,50 +1,97 @@
 <template>
-  <el-container class="layout">
-    <el-aside width="212px" class="sidebar">
+  <div class="layout">
+    <aside class="sidebar">
       <div class="brand-box">
-        <div class="brand-title">AI 助手平台</div>
-        <div class="brand-sub">管理后台</div>
+        <BrandMark class="brand-mark" />
+        <div>
+          <div class="brand-title">AI 助手平台</div>
+          <div class="brand-sub">管理后台</div>
+        </div>
       </div>
-      <el-menu :default-active="route.path" router>
-        <el-menu-item index="/chat">对话调试</el-menu-item>
-        <el-menu-item v-if="can('admin:console')" index="/users">用户管理</el-menu-item>
-        <el-menu-item v-if="can('admin:rbac')" index="/rbac">角色权限</el-menu-item>
-        <el-menu-item v-if="can('admin:console')" index="/mappings">业务系统映射</el-menu-item>
-        <el-menu-item v-if="can('admin:console')" index="/identities">入站身份绑定</el-menu-item>
-        <el-menu-item v-if="can('admin:console')" index="/clients">调用方</el-menu-item>
-        <el-menu-item v-if="can('admin:source')" index="/sources">契约来源</el-menu-item>
-        <el-menu-item v-if="can('admin:tool')" index="/tools">工具目录</el-menu-item>
-        <el-menu-item v-if="can('admin:knowledge')" index="/knowledge">知识检索</el-menu-item>
-      </el-menu>
-    </el-aside>
+      <NavMenu />
+      <div class="sidebar-foot">面向存量业务系统的 AI 接入中间件。终端用户入口为飞书机器人。</div>
+    </aside>
 
-    <el-container>
-      <el-header class="topbar">
-        <span class="title">{{ route.meta.title || '管理后台' }}</span>
-        <span class="spacer" />
-        <el-tag size="small" type="info">{{ auth.name || '—' }}</el-tag>
-        <el-tag size="small">{{ auth.role || '—' }}</el-tag>
-        <el-button text type="primary" @click="logout">退出登录</el-button>
-      </el-header>
-      <el-main class="content">
-        <router-view />
-      </el-main>
-    </el-container>
-  </el-container>
+    <header class="topbar">
+      <div class="crumb">
+        <span>{{ groupLabel }}</span>
+        <span class="sep">/</span>
+        <span class="current">{{ route.meta.title || '管理后台' }}</span>
+      </div>
+      <span class="spacer" />
+      <div class="account">
+        <span class="avatar">{{ initial }}</span>
+        <div>
+          <div class="account-name">{{ auth.name || '—' }}</div>
+          <div class="account-role">{{ roleLabel }}</div>
+        </div>
+        <el-button text class="logout-btn" @click="logout">退出登录</el-button>
+      </div>
+    </header>
+
+    <div class="mobile-bar">
+      <el-button text class="menu-btn" aria-label="打开导航" @click="mobileOpen = true">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+          <path d="M2.5 4.5h13M2.5 9h13M2.5 13.5h13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        </svg>
+      </el-button>
+      <span class="mobile-title">{{ route.meta.title || '管理后台' }}</span>
+      <span class="avatar">{{ initial }}</span>
+    </div>
+
+    <main class="sheet">
+      <router-view />
+    </main>
+
+    <el-drawer v-model="mobileOpen" append-to-body direction="ltr" size="272px" :with-header="false" class="nav-drawer">
+      <div class="drawer-inner">
+        <div class="brand-box">
+          <BrandMark class="brand-mark" />
+          <div>
+            <div class="brand-title">AI 助手平台</div>
+            <div class="brand-sub">管理后台</div>
+          </div>
+        </div>
+        <NavMenu @navigate="mobileOpen = false" />
+        <div class="drawer-foot">
+          <span class="avatar">{{ initial }}</span>
+          <div class="drawer-user">
+            <div class="account-name">{{ auth.name || '—' }}</div>
+            <div class="account-role">{{ roleLabel }}</div>
+          </div>
+          <el-button text class="logout-btn" @click="logout">退出登录</el-button>
+        </div>
+      </div>
+    </el-drawer>
+  </div>
 </template>
 
 <script setup>
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { auth, clearAuth, hasPerm } from '../stores/auth'
+import BrandMark from '../components/BrandMark.vue'
+import NavMenu from '../components/NavMenu.vue'
+import { auth, clearAuth } from '../stores/auth'
 
 const route = useRoute()
 const router = useRouter()
+const mobileOpen = ref(false)
 
-function can(permission) {
-  return hasPerm(permission)
-}
+const ROLE_LABELS = { ADMIN: '管理员', STAFF: '员工' }
+
+const groupLabel = computed(() => {
+  const path = route.path
+  if (path === '/chat') return '工作台'
+  if (path === '/users' || path === '/rbac') return '账号与权限'
+  return '接入治理'
+})
+
+const roleLabel = computed(() => ROLE_LABELS[auth.role] || auth.role || '—')
+
+const initial = computed(() => (auth.name || '?').trim().slice(0, 1).toUpperCase())
 
 function logout() {
+  mobileOpen.value = false
   clearAuth()
   router.replace('/login')
 }

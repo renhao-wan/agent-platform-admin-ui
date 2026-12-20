@@ -2,8 +2,8 @@
   <div class="page-card">
     <div class="page-head">
       <div>
-        <h2>入站身份绑定</h2>
-        <div class="sub">外部身份（provider + 外部用户标识）↔ 平台用户。飞书用户首次对话时按 open_id 查找绑定，未绑定会被拒绝并提示联系管理员。</div>
+        <h1>入站身份绑定</h1>
+        <div class="sub">外部身份（来源渠道 + 外部用户标识）↔ 平台用户。飞书用户首次对话时按 open_id 查找绑定，未绑定会被拒绝并提示联系管理员。</div>
       </div>
       <div>
         <el-button @click="load">刷新</el-button>
@@ -12,19 +12,23 @@
     </div>
 
     <div class="toolbar">
-      <el-select v-model="filter.provider" placeholder="全部 provider" clearable style="width:200px" @change="load">
+      <el-select v-model="filter.provider" placeholder="全部渠道" clearable style="width:200px" @change="load">
         <el-option label="全部" value="" />
-        <el-option label="feishu" value="feishu" />
-        <el-option label="local" value="local" />
+        <el-option label="飞书（feishu）" value="feishu" />
+        <el-option label="本地（local）" value="local" />
       </el-select>
       <span class="hint">共 {{ identities.length }} 条</span>
     </div>
 
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
 
-    <el-table v-loading="loading" :data="identities" border stripe>
-      <el-table-column prop="provider" label="Provider" width="120" />
-      <el-table-column prop="externalUserId" label="外部用户标识" min-width="220" />
+    <el-table v-loading="loading" :data="identities" empty-text="暂无入站身份绑定">
+      <el-table-column label="来源渠道" width="120">
+        <template #default="{ row }">{{ providerLabel(row.provider) }}</template>
+      </el-table-column>
+      <el-table-column prop="externalUserId" label="外部用户标识" min-width="220">
+        <template #default="{ row }"><span class="mono">{{ row.externalUserId }}</span></template>
+      </el-table-column>
       <el-table-column label="平台用户" min-width="180">
         <template #default="{ row }">
           <span>#{{ row.userId }}</span>
@@ -43,10 +47,10 @@
 
     <el-dialog v-model="bind.open" title="新增/覆盖身份绑定" width="480px">
       <el-form label-width="110px">
-        <el-form-item label="Provider" required>
+        <el-form-item label="来源渠道" required>
           <el-select v-model="bind.provider" filterable allow-create default-first-option style="width:100%">
-            <el-option label="feishu" value="feishu" />
-            <el-option label="local" value="local" />
+            <el-option label="飞书（feishu）" value="feishu" />
+            <el-option label="本地（local）" value="local" />
           </el-select>
         </el-form-item>
         <el-form-item label="外部用户标识" required>
@@ -55,7 +59,7 @@
         <el-form-item label="平台用户" required>
           <el-select v-model="bind.userId" filterable placeholder="选择平台用户" style="width:100%">
             <el-option v-for="u in users" :key="u.id"
-                       :label="`#${u.id} ${u.username}（${u.role}${u.enabled ? '' : '，已停用'}）`" :value="u.id" />
+                       :label="`#${u.id} ${u.username}（${roleLabel(u.role)}${u.enabled ? '' : '，已停用'}）`" :value="u.id" />
           </el-select>
         </el-form-item>
       </el-form>
@@ -78,6 +82,18 @@ const loading = ref(false)
 const loadError = ref('')
 const filter = reactive({ provider: '' })
 const bind = reactive({ open: false, provider: 'feishu', externalUserId: '', userId: null, submitting: false })
+
+const ROLE_LABELS = { ADMIN: '管理员', STAFF: '员工' }
+
+function roleLabel(role) {
+  return ROLE_LABELS[role] || role || '—'
+}
+
+function providerLabel(provider) {
+  if (provider === 'feishu') return '飞书'
+  if (provider === 'local') return '本地'
+  return provider || '—'
+}
 
 function userLabel(id) {
   const user = users.value.find(u => u.id === id)
