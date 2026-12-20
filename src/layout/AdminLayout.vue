@@ -1,18 +1,27 @@
 <template>
-  <div class="layout">
+  <div class="layout" :class="{ 'sidebar-collapsed': collapsed }">
     <aside class="sidebar">
       <div class="brand-box">
         <BrandMark class="brand-mark" />
-        <div>
+        <div class="brand-text">
           <div class="brand-title">企业 AI 接入平台</div>
           <div class="brand-sub">管理后台</div>
         </div>
       </div>
-      <NavMenu />
+      <NavMenu :collapsed="collapsed" />
       <div class="sidebar-foot">面向存量业务系统的企业 AI 接入平台。终端用户入口为飞书机器人。</div>
     </aside>
 
     <header class="topbar">
+      <el-button
+        text
+        class="fold-btn"
+        :aria-label="collapsed ? '展开侧栏' : '收起侧栏'"
+        :title="collapsed ? '展开侧栏' : '收起侧栏'"
+        @click="toggleSidebar"
+      >
+        <el-icon :size="16"><DArrowRight v-if="collapsed" /><DArrowLeft v-else /></el-icon>
+      </el-button>
       <div class="crumb">
         <span>{{ groupLabel }}</span>
         <span class="sep">/</span>
@@ -47,7 +56,7 @@
       <div class="drawer-inner">
         <div class="brand-box">
           <BrandMark class="brand-mark" />
-          <div>
+          <div class="brand-text">
             <div class="brand-title">企业 AI 接入平台</div>
             <div class="brand-sub">管理后台</div>
           </div>
@@ -69,13 +78,17 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { DArrowLeft, DArrowRight } from '@element-plus/icons-vue'
 import BrandMark from '../components/BrandMark.vue'
 import NavMenu from '../components/NavMenu.vue'
 import { auth, clearAuth } from '../stores/auth'
 
+const SIDEBAR_COLLAPSED_KEY = 'idt_admin_sidebar_collapsed'
+
 const route = useRoute()
 const router = useRouter()
 const mobileOpen = ref(false)
+const collapsed = ref(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1')
 
 const ROLE_LABELS = { ADMIN: '管理员', STAFF: '员工' }
 
@@ -89,6 +102,11 @@ const groupLabel = computed(() => {
 const roleLabel = computed(() => ROLE_LABELS[auth.role] || auth.role || '—')
 
 const initial = computed(() => (auth.name || '?').trim().slice(0, 1).toUpperCase())
+
+function toggleSidebar() {
+  collapsed.value = !collapsed.value
+  localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed.value ? '1' : '0')
+}
 
 function logout() {
   mobileOpen.value = false

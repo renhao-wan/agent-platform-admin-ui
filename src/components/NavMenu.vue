@@ -2,17 +2,26 @@
   <nav class="nav" aria-label="主导航">
     <div v-for="group in groups" :key="group.label" class="nav-group">
       <div class="nav-group-label">{{ group.label }}</div>
-      <router-link
+      <el-tooltip
         v-for="item in group.items"
         :key="item.to"
-        :to="item.to"
-        class="nav-item"
-        :class="{ 'is-active': route.path === item.to }"
-        @click="emit('navigate')"
+        :content="item.label"
+        placement="right"
+        :disabled="!collapsed"
+        :show-after="150"
+        :offset="10"
       >
-        <el-icon><component :is="item.icon" /></el-icon>
-        <span>{{ item.label }}</span>
-      </router-link>
+        <router-link
+          :to="item.to"
+          class="nav-item"
+          :class="{ 'is-active': route.path === item.to }"
+          :aria-label="item.label"
+          @click="emit('navigate')"
+        >
+          <el-icon><component :is="item.icon" /></el-icon>
+          <span class="nav-label">{{ item.label }}</span>
+        </router-link>
+      </el-tooltip>
     </div>
   </nav>
 </template>
@@ -32,6 +41,10 @@ import {
   User
 } from '@element-plus/icons-vue'
 import { hasPerm } from '../stores/auth'
+
+defineProps({
+  collapsed: { type: Boolean, default: false }
+})
 
 const emit = defineEmits(['navigate'])
 const route = useRoute()
