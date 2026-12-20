@@ -25,21 +25,21 @@
       <span class="hint">共 {{ filtered.length }} / {{ tools.length }} 个工具</span>
     </div>
 
-    <el-table v-loading="loading" :data="filtered"
+    <el-table v-loading="loading" :data="pageRows"
               :empty-text="tools.length ? '没有匹配的工具，试试清除筛选条件' : '暂无工具，请先到「契约来源」完成一次对账'">
-      <el-table-column label="工具名" min-width="200">
+      <el-table-column v-if="visible.name" label="工具名" min-width="200">
         <template #default="{ row }">
           <span class="mono">{{ row.name }}</span>
         </template>
       </el-table-column>
-      <el-table-column prop="description" label="描述（模型据此选工具）" min-width="240" show-overflow-tooltip />
-      <el-table-column label="HTTP" min-width="180" show-overflow-tooltip>
+      <el-table-column v-if="visible.description" prop="description" label="描述（模型据此选工具）" min-width="240" show-overflow-tooltip />
+      <el-table-column v-if="visible.http" label="HTTP" min-width="180" show-overflow-tooltip>
         <template #default="{ row }">
           <el-tag size="small" type="info" style="margin-right:6px">{{ row.httpMethod }}</el-tag>
           <span class="mono" style="font-size:12px">{{ row.urlTemplate }}</span>
         </template>
       </el-table-column>
-      <el-table-column prop="sourceKey" label="来源" width="190">
+      <el-table-column v-if="visible.sourceKey" prop="sourceKey" label="来源" width="190">
         <template #default="{ row }">
           <span>{{ row.sourceKey }}</span>
           <el-tag v-if="sourceIdentity[row.sourceKey] === 'shared-service-account'"
@@ -49,7 +49,7 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="权限要求" min-width="180">
+      <el-table-column v-if="visible.requiredPermission" label="权限要求" min-width="180">
         <template #default="{ row }">
           <div v-if="row.requiredPermission" class="policy-cell">
             <el-tag size="small">{{ row.requiredPermission }}</el-tag>
@@ -60,7 +60,7 @@
           <span v-else class="hint">无（全员可用）</span>
         </template>
       </el-table-column>
-      <el-table-column label="人工确认" width="130">
+      <el-table-column v-if="visible.requireConfirm" label="人工确认" width="130">
         <template #default="{ row }">
           <div v-if="row.requireConfirm" class="policy-cell">
             <el-tag size="small" type="danger">需要</el-tag>
@@ -71,29 +71,42 @@
           <span v-else class="hint">不需要</span>
         </template>
       </el-table-column>
-      <el-table-column label="标记" width="110">
+      <el-table-column v-if="visible.flags" label="标记" width="110">
         <template #default="{ row }">
           <el-tag v-if="!row.present" size="small" type="info">契约已移除</el-tag>
           <span v-else class="hint">—</span>
         </template>
       </el-table-column>
-      <el-table-column label="启用" width="90">
+      <el-table-column v-if="visible.enabled" label="启用" width="90">
         <template #default="{ row }">
           <el-switch :model-value="row.enabled" :loading="row._busy" :disabled="!row.present"
                      @change="val => toggle(row, val)" />
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="90">
+      <el-table-column v-if="visible.actions" label="操作" width="90">
         <template #default="{ row }">
           <el-button size="small" link type="primary" :disabled="!row.present" @click="openPolicy(row)">
             治理策略
           </el-button>
         </template>
       </el-table-column>
-      <el-table-column label="更新时间" width="160">
+      <el-table-column v-if="visible.updatedAt" label="更新时间" width="160">
         <template #default="{ row }">{{ formatWhen(row.updatedAt) }}</template>
       </el-table-column>
     </el-table>
+
+    <div class="table-foot">
+      <ColumnSettings :columns="columns" :visible="visible" @reset="resetColumns" />
+      <el-pagination
+        v-if="total > 0"
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="total"
+        layout="total, sizes, prev, pager, next"
+        hide-on-single-page
+      />
+    </div>
 
     <el-dialog v-model="dialogVisible" title="治理策略" width="560px" :close-on-click-modal="false">
       <el-form v-if="editing" label-width="110px">
@@ -143,6 +156,9 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { request, formatWhen } from '../api/http'
+import { usePagination } from '../composables/usePagination'
+import { useColumnPrefs } from '../composables/useColumnPrefs'
+import ColumnSettings from '../components/ColumnSettings.vue'
 
 const tools = ref([])
 const sourceIdentity = ref({})
@@ -151,6 +167,21 @@ const loadError = ref('')
 const keyword = ref('')
 const sourceFilter = ref('')
 const stateFilter = ref('')
+
+const columns = [
+  { key: 'name', label: '工具名', locked: true },
+  { key: 'description', label: '描述' },
+  { key: 'http', label: 'HTTP' },
+  { key: 'sourceKey', label: '来源' },
+  { key: 'requiredPermission', label: '权限要求' },
+  { key: 'requireConfirm', label: '人工确认' },
+  { key: 'flags', label: '标记' },
+  { key: 'enabled', label: '启用', locked: true },
+  { key: 'actions', label: '操作', locked: true },
+  { key: 'updatedAt', label: '更新时间' }
+]
+
+const { visible, reset: resetColumns } = useColumnPrefs('tools', columns)
 
 const dialogVisible = ref(false)
 const saving = ref(false)
@@ -181,6 +212,10 @@ const filtered = computed(() => {
       (t.description || '').toLowerCase().includes(k) ||
       (t.sourceKey || '').toLowerCase().includes(k)
   })
+})
+
+const { page, pageSize, total, pageRows } = usePagination(filtered, {
+  resetKey: () => [keyword.value, sourceFilter.value, stateFilter.value]
 })
 
 async function load() {

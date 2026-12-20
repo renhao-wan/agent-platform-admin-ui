@@ -13,26 +13,54 @@
 
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
 
-    <el-table v-loading="loading" :data="users" empty-text="暂无用户">
-      <el-table-column prop="id" label="ID" width="80" align="right" />
-      <el-table-column prop="username" label="用户名" min-width="140" />
-      <el-table-column label="角色" min-width="210">
+    <div class="toolbar">
+      <el-input v-model="keyword" placeholder="按用户名 / 用户 ID 搜索" clearable style="width:240px" />
+      <el-select v-model="roleFilter" placeholder="全部角色" clearable style="width:150px">
+        <el-option label="全部角色" value="" />
+        <el-option v-for="r in roleOptions" :key="r.code" :label="r.name" :value="r.code" />
+      </el-select>
+      <el-select v-model="statusFilter" placeholder="全部状态" clearable style="width:140px">
+        <el-option label="全部状态" value="" />
+        <el-option label="启用" value="enabled" />
+        <el-option label="停用" value="disabled" />
+      </el-select>
+      <span class="hint">共 {{ filtered.length }} / {{ users.length }} 位用户</span>
+    </div>
+
+    <el-table v-loading="loading" :data="pageRows"
+              :empty-text="users.length ? '没有匹配的用户，试试清除搜索或筛选条件' : '暂无用户'">
+      <el-table-column v-if="visible.id" prop="id" label="ID" width="80" align="right" />
+      <el-table-column v-if="visible.username" prop="username" label="用户名" min-width="140" />
+      <el-table-column v-if="visible.role" label="角色" min-width="210">
         <template #default="{ row }">
           <el-select :model-value="row.role" size="small" style="width:140px" @change="val => changeRole(row, val)">
             <el-option v-for="r in roleOptions" :key="r.code" :label="r.name" :value="r.code" />
           </el-select>
         </template>
       </el-table-column>
-      <el-table-column label="状态" width="120">
+      <el-table-column v-if="visible.status" label="状态" width="120">
         <template #default="{ row }">
           <el-switch :model-value="row.enabled" :loading="row._busy"
                      @change="val => toggleEnabled(row, val)" />
         </template>
       </el-table-column>
-      <el-table-column label="创建时间" width="170">
+      <el-table-column v-if="visible.createdAt" label="创建时间" width="170">
         <template #default="{ row }">{{ formatWhen(row.createdAt) }}</template>
       </el-table-column>
     </el-table>
+
+    <div class="table-foot">
+      <ColumnSettings :columns="columns" :visible="visible" @reset="resetColumns" />
+      <el-pagination
+        v-if="total > 0"
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="total"
+        layout="total, sizes, prev, pager, next"
+        hide-on-single-page
+      />
+    </div>
 
     <div class="hint" style="margin-top:12px">
       服务端保护：不能停用自己、不能修改自己的角色，且始终保持至少一个启用中的管理员。
@@ -61,17 +89,48 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { request, formatWhen } from '../api/http'
 import { hasPerm } from '../stores/auth'
+import { usePagination } from '../composables/usePagination'
+import { useColumnPrefs } from '../composables/useColumnPrefs'
+import ColumnSettings from '../components/ColumnSettings.vue'
 
 const users = ref([])
 const roles = ref([])
 const roleOptions = ref([])
 const loading = ref(false)
 const loadError = ref('')
+const keyword = ref('')
+const roleFilter = ref('')
+const statusFilter = ref('')
 const create = reactive({ open: false, username: '', password: '', role: 'STAFF', submitting: false })
+
+const columns = [
+  { key: 'id', label: 'ID' },
+  { key: 'username', label: '用户名', locked: true },
+  { key: 'role', label: '角色' },
+  { key: 'status', label: '状态' },
+  { key: 'createdAt', label: '创建时间' }
+]
+
+const { visible, reset: resetColumns } = useColumnPrefs('users', columns)
+
+const filtered = computed(() => {
+  const k = keyword.value.trim().toLowerCase()
+  return users.value.filter(u => {
+    if (roleFilter.value && u.role !== roleFilter.value) return false
+    if (statusFilter.value === 'enabled' && !u.enabled) return false
+    if (statusFilter.value === 'disabled' && u.enabled) return false
+    if (!k) return true
+    return (u.username || '').toLowerCase().includes(k) || String(u.id).includes(k)
+  })
+})
+
+const { page, pageSize, total, pageRows } = usePagination(filtered, {
+  resetKey: () => [keyword.value, roleFilter.value, statusFilter.value]
+})
 
 async function loadRoles() {
   try {

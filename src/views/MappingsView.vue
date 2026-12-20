@@ -13,28 +13,43 @@
     </div>
 
     <div class="toolbar">
-      <el-input v-model="filter.sourceKey" placeholder="按来源标识过滤" clearable style="width:240px"
+      <el-input v-model="filter.sourceKey" placeholder="按来源标识过滤" clearable style="width:200px"
                 @keyup.enter="load" @clear="load" />
+      <el-input v-model="keyword" placeholder="按平台用户 ID / 业务系统用户号搜索" clearable style="width:280px" />
       <el-button @click="load">查询</el-button>
-      <span class="hint">共 {{ mappings.length }} 条</span>
+      <span class="hint">共 {{ filtered.length }} / {{ mappings.length }} 条</span>
     </div>
 
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
 
-    <el-table v-loading="loading" :data="mappings" empty-text="暂无映射，新增或导入后在这里查看">
-      <el-table-column prop="sourceKey" label="来源标识" min-width="150" />
-      <el-table-column prop="userId" label="平台用户 ID" width="120" align="right" />
-      <el-table-column prop="externalUserId" label="业务系统用户号" min-width="180" />
-      <el-table-column label="更新时间" width="170">
+    <el-table v-loading="loading" :data="pageRows"
+              :empty-text="mappings.length ? '没有匹配的映射，试试清除搜索条件' : '暂无映射，新增或导入后在这里查看'">
+      <el-table-column v-if="visible.sourceKey" prop="sourceKey" label="来源标识" min-width="150" />
+      <el-table-column v-if="visible.userId" prop="userId" label="平台用户 ID" width="120" align="right" />
+      <el-table-column v-if="visible.externalUserId" prop="externalUserId" label="业务系统用户号" min-width="180" />
+      <el-table-column v-if="visible.updatedAt" label="更新时间" width="170">
         <template #default="{ row }">{{ formatWhen(row.updatedAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="160" fixed="right">
+      <el-table-column v-if="visible.actions" label="操作" width="160" fixed="right">
         <template #default="{ row }">
           <el-button text type="primary" size="small" @click="openForm(row)">编辑</el-button>
           <el-button text type="danger" size="small" @click="remove(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
+
+    <div class="table-foot">
+      <ColumnSettings :columns="columns" :visible="visible" @reset="resetColumns" />
+      <el-pagination
+        v-if="total > 0"
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="total"
+        layout="total, sizes, prev, pager, next"
+        hide-on-single-page
+      />
+    </div>
 
     <el-dialog v-model="form.open" :title="form.editing ? '编辑映射' : '新增映射'" width="480px">
       <el-form label-width="110px">
@@ -85,12 +100,37 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { request, formatWhen } from '../api/http'
+import { usePagination } from '../composables/usePagination'
+import { useColumnPrefs } from '../composables/useColumnPrefs'
+import ColumnSettings from '../components/ColumnSettings.vue'
 
 const mappings = ref([])
 const knownSources = ref([])
 const loading = ref(false)
 const loadError = ref('')
 const filter = reactive({ sourceKey: '' })
+const keyword = ref('')
+
+const columns = [
+  { key: 'sourceKey', label: '来源标识', locked: true },
+  { key: 'userId', label: '平台用户 ID' },
+  { key: 'externalUserId', label: '业务系统用户号', locked: true },
+  { key: 'updatedAt', label: '更新时间' },
+  { key: 'actions', label: '操作', locked: true }
+]
+
+const { visible, reset: resetColumns } = useColumnPrefs('mappings', columns)
+
+const filtered = computed(() => {
+  const k = keyword.value.trim().toLowerCase()
+  if (!k) return mappings.value
+  return mappings.value.filter(m =>
+    String(m.userId ?? '').includes(k) || (m.externalUserId || '').toLowerCase().includes(k))
+})
+
+const { page, pageSize, total, pageRows } = usePagination(filtered, {
+  resetKey: () => [keyword.value, filter.sourceKey]
+})
 const form = reactive({ open: false, editing: false, sourceKey: '', userId: '', externalUserId: '', submitting: false })
 const importState = reactive({ open: false, csv: '', submitting: false, result: null })
 

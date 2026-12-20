@@ -16,10 +16,24 @@
 
     <div class="toolbar">
       <el-input v-model="keyword" placeholder="按来源标识 / 契约地址过滤" clearable style="width:280px" />
-      <span class="hint">共 {{ filtered.length }} 个来源</span>
+      <el-select v-model="statusFilter" placeholder="全部对账状态" clearable style="width:160px">
+        <el-option label="全部对账状态" value="" />
+        <el-option label="对账正常" value="OK" />
+        <el-option label="对账失败" value="FAILED" />
+        <el-option label="契约冲突" value="CONFLICT" />
+        <el-option label="对账中" value="BUSY" />
+        <el-option label="已下线" value="RETIRED" />
+      </el-select>
+      <el-select v-model="enabledFilter" placeholder="全部启用状态" clearable style="width:150px">
+        <el-option label="全部启用状态" value="" />
+        <el-option label="启用" value="enabled" />
+        <el-option label="停用" value="disabled" />
+      </el-select>
+      <span class="hint">共 {{ filtered.length }} / {{ sources.length }} 个来源</span>
     </div>
 
-    <el-table v-loading="loading" :data="filtered" row-key="sourceKey" empty-text="还没有登记契约来源">
+    <el-table v-loading="loading" :data="pageRows" row-key="sourceKey"
+              :empty-text="sources.length ? '没有匹配的来源，试试清除筛选条件' : '还没有登记契约来源'">
       <el-table-column type="expand">
         <template #default="{ row }">
           <div style="padding:4px 8px">
@@ -58,41 +72,41 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="来源标识" min-width="150">
+      <el-table-column v-if="visible.sourceKey" label="来源标识" min-width="150">
         <template #default="{ row }">
           <span class="mono">{{ row.sourceKey }}</span>
           <el-tag size="small" type="info" style="margin-left:6px">{{ row.origin === 'ADMIN' ? '管理端' : '配置文件' }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="身份模式" width="130">
+      <el-table-column v-if="visible.identityMode" label="身份模式" width="130">
         <template #default="{ row }">
           <el-tag size="small" :type="row.identityMode === 'shared-service-account' ? 'warning' : 'info'">
             {{ identityModeLabel(row.identityMode) }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="状态" width="110">
+      <el-table-column v-if="visible.status" label="状态" width="110">
         <template #default="{ row }">
           <el-tag size="small" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="启用" width="90">
+      <el-table-column v-if="visible.enabled" label="启用" width="90">
         <template #default="{ row }">
           <el-tag size="small" :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '启用' : '停用' }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="工具数" width="90" align="right">
+      <el-table-column v-if="visible.toolCount" label="工具数" width="90" align="right">
         <template #default="{ row }">{{ row.toolCount }}</template>
       </el-table-column>
-      <el-table-column label="最近对账变化" min-width="240">
+      <el-table-column v-if="visible.lastDelta" label="最近对账变化" min-width="240">
         <template #default="{ row }">
           <span class="hint" style="white-space:nowrap">新增 {{ row.lastAdded }} · 更新 {{ row.lastUpdated }} · 下线 {{ row.lastStale }} · 破坏 {{ row.lastBreaking }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="最近成功" width="160">
+      <el-table-column v-if="visible.lastSuccess" label="最近成功" width="160">
         <template #default="{ row }">{{ formatWhen(row.lastSuccessAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="200" fixed="right">
+      <el-table-column v-if="visible.actions" label="操作" width="200" fixed="right">
         <template #default="{ row }">
           <el-button text type="primary" size="small" :loading="row._syncing" @click="syncOne(row)">对账</el-button>
           <el-button text type="primary" size="small" @click="openForm(row)">编辑</el-button>
@@ -100,6 +114,19 @@
         </template>
       </el-table-column>
     </el-table>
+
+    <div class="table-foot">
+      <ColumnSettings :columns="columns" :visible="visible" @reset="resetColumns" />
+      <el-pagination
+        v-if="total > 0"
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="total"
+        layout="total, sizes, prev, pager, next"
+        hide-on-single-page
+      />
+    </div>
 
     <el-dialog v-model="form.open" :title="form.editing ? `编辑来源 · ${form.sourceKey}` : '新增来源'" width="620px" top="6vh">
       <div style="max-height:66vh;overflow-y:auto;padding-right:4px">
@@ -242,6 +269,9 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { request, formatWhen } from '../api/http'
 import CredentialFields from '../components/CredentialFields.vue'
+import { usePagination } from '../composables/usePagination'
+import { useColumnPrefs } from '../composables/useColumnPrefs'
+import ColumnSettings from '../components/ColumnSettings.vue'
 
 const DEFAULT_ON_BEHALF_HEADER = 'X-On-Behalf-Of-User'
 const DEFAULT_USER_TOKEN_HEADER = 'Authorization'
@@ -262,6 +292,8 @@ function emptyCredential() {
 
 const sources = ref([])
 const keyword = ref('')
+const statusFilter = ref('')
+const enabledFilter = ref('')
 const loading = ref(false)
 const loadError = ref('')
 const syncingAll = ref(false)
@@ -286,12 +318,33 @@ watch(() => form.identityMode, mode => {
   }
 })
 
+const columns = [
+  { key: 'sourceKey', label: '来源标识', locked: true },
+  { key: 'identityMode', label: '身份模式' },
+  { key: 'status', label: '状态' },
+  { key: 'enabled', label: '启用' },
+  { key: 'toolCount', label: '工具数' },
+  { key: 'lastDelta', label: '最近对账变化' },
+  { key: 'lastSuccess', label: '最近成功' },
+  { key: 'actions', label: '操作', locked: true }
+]
+
+const { visible, reset: resetColumns } = useColumnPrefs('sources', columns)
+
 const filtered = computed(() => {
   const k = keyword.value.trim().toLowerCase()
-  if (!k) return sources.value
-  return sources.value.filter(s =>
-    (s.sourceKey || '').toLowerCase().includes(k) ||
-    (s.contractUrl || '').toLowerCase().includes(k))
+  return sources.value.filter(s => {
+    if (statusFilter.value && s.status !== statusFilter.value) return false
+    if (enabledFilter.value === 'enabled' && !s.enabled) return false
+    if (enabledFilter.value === 'disabled' && s.enabled) return false
+    if (!k) return true
+    return (s.sourceKey || '').toLowerCase().includes(k) ||
+      (s.contractUrl || '').toLowerCase().includes(k)
+  })
+})
+
+const { page, pageSize, total, pageRows } = usePagination(filtered, {
+  resetKey: () => [keyword.value, statusFilter.value, enabledFilter.value]
 })
 
 function statusType(status) {

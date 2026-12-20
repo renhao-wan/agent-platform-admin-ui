@@ -17,33 +17,48 @@
         <el-option label="飞书（feishu）" value="feishu" />
         <el-option label="本地（local）" value="local" />
       </el-select>
-      <span class="hint">共 {{ identities.length }} 条</span>
+      <el-input v-model="keyword" placeholder="按外部用户标识 / 平台用户搜索" clearable style="width:260px" />
+      <span class="hint">共 {{ filtered.length }} / {{ identities.length }} 条</span>
     </div>
 
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
 
-    <el-table v-loading="loading" :data="identities" empty-text="暂无入站身份绑定">
-      <el-table-column label="来源渠道" width="120">
+    <el-table v-loading="loading" :data="pageRows"
+              :empty-text="identities.length ? '没有匹配的身份绑定，试试清除搜索条件' : '暂无入站身份绑定'">
+      <el-table-column v-if="visible.provider" label="来源渠道" width="120">
         <template #default="{ row }">{{ providerLabel(row.provider) }}</template>
       </el-table-column>
-      <el-table-column prop="externalUserId" label="外部用户标识" min-width="220">
+      <el-table-column v-if="visible.externalUserId" prop="externalUserId" label="外部用户标识" min-width="220">
         <template #default="{ row }"><span class="mono">{{ row.externalUserId }}</span></template>
       </el-table-column>
-      <el-table-column label="平台用户" min-width="180">
+      <el-table-column v-if="visible.userId" label="平台用户" min-width="180">
         <template #default="{ row }">
           <span>#{{ row.userId }}</span>
           <span v-if="userLabel(row.userId)" class="hint" style="margin-left:6px">{{ userLabel(row.userId) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="更新时间" width="170">
+      <el-table-column v-if="visible.updatedAt" label="更新时间" width="170">
         <template #default="{ row }">{{ formatWhen(row.updatedAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="100" fixed="right">
+      <el-table-column v-if="visible.actions" label="操作" width="100" fixed="right">
         <template #default="{ row }">
           <el-button text type="danger" size="small" @click="unbind(row)">解绑</el-button>
         </template>
       </el-table-column>
     </el-table>
+
+    <div class="table-foot">
+      <ColumnSettings :columns="columns" :visible="visible" @reset="resetColumns" />
+      <el-pagination
+        v-if="total > 0"
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="total"
+        layout="total, sizes, prev, pager, next"
+        hide-on-single-page
+      />
+    </div>
 
     <el-dialog v-model="bind.open" title="新增/覆盖身份绑定" width="480px">
       <el-form label-width="110px">
@@ -72,15 +87,44 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { request, formatWhen } from '../api/http'
+import { usePagination } from '../composables/usePagination'
+import { useColumnPrefs } from '../composables/useColumnPrefs'
+import ColumnSettings from '../components/ColumnSettings.vue'
 
 const identities = ref([])
 const users = ref([])
 const loading = ref(false)
 const loadError = ref('')
 const filter = reactive({ provider: '' })
+const keyword = ref('')
+
+const columns = [
+  { key: 'provider', label: '来源渠道' },
+  { key: 'externalUserId', label: '外部用户标识', locked: true },
+  { key: 'userId', label: '平台用户' },
+  { key: 'updatedAt', label: '更新时间' },
+  { key: 'actions', label: '操作', locked: true }
+]
+
+const { visible, reset: resetColumns } = useColumnPrefs('identities', columns)
+
+const filtered = computed(() => {
+  const k = keyword.value.trim().toLowerCase()
+  if (!k) return identities.value
+  return identities.value.filter(row =>
+    (row.externalUserId || '').toLowerCase().includes(k) ||
+    (row.provider || '').toLowerCase().includes(k) ||
+    providerLabel(row.provider).toLowerCase().includes(k) ||
+    `#${row.userId}`.includes(k) ||
+    userLabel(row.userId).toLowerCase().includes(k))
+})
+
+const { page, pageSize, total, pageRows } = usePagination(filtered, {
+  resetKey: () => [keyword.value, filter.provider]
+})
 const bind = reactive({ open: false, provider: 'feishu', externalUserId: '', userId: null, submitting: false })
 
 const ROLE_LABELS = { ADMIN: '管理员', STAFF: '员工' }

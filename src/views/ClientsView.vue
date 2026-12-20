@@ -11,34 +11,58 @@
       </div>
     </div>
 
+    <div class="toolbar">
+      <el-input v-model="keyword" placeholder="按调用方标识 / 名称搜索" clearable style="width:240px" />
+      <el-select v-model="statusFilter" placeholder="全部状态" clearable style="width:140px">
+        <el-option label="全部状态" value="" />
+        <el-option label="启用" value="enabled" />
+        <el-option label="停用" value="disabled" />
+      </el-select>
+      <span class="hint">共 {{ filtered.length }} / {{ clients.length }} 个调用方</span>
+    </div>
+
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
 
-    <el-table v-loading="loading" :data="clients" empty-text="还没有调用方">
-      <el-table-column label="调用方标识" min-width="140">
+    <el-table v-loading="loading" :data="pageRows"
+              :empty-text="clients.length ? '没有匹配的调用方，试试清除搜索或筛选条件' : '还没有调用方'">
+      <el-table-column v-if="visible.clientId" label="调用方标识" min-width="140">
         <template #default="{ row }"><span class="mono">{{ row.clientId }}</span></template>
       </el-table-column>
-      <el-table-column prop="name" label="名称" min-width="150" />
-      <el-table-column label="状态" width="110">
+      <el-table-column v-if="visible.name" prop="name" label="名称" min-width="150" />
+      <el-table-column v-if="visible.enabled" label="状态" width="110">
         <template #default="{ row }">
           <el-switch :model-value="row.enabled" :loading="row._busy" @change="val => toggle(row, val)" />
         </template>
       </el-table-column>
-      <el-table-column label="密钥" width="110">
+      <el-table-column v-if="visible.secretConfigured" label="密钥" width="110">
         <template #default="{ row }">
           <el-tag size="small" :type="row.secretConfigured ? 'success' : 'info'">
             {{ row.secretConfigured ? '已配置' : '未配置' }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="创建时间" width="170">
+      <el-table-column v-if="visible.createdAt" label="创建时间" width="170">
         <template #default="{ row }">{{ formatWhen(row.createdAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="160" fixed="right">
+      <el-table-column v-if="visible.actions" label="操作" width="160" fixed="right">
         <template #default="{ row }">
           <el-button text type="primary" size="small" @click="openDetail(row)">会话与用量</el-button>
         </template>
       </el-table-column>
     </el-table>
+
+    <div class="table-foot">
+      <ColumnSettings :columns="columns" :visible="visible" @reset="resetColumns" />
+      <el-pagination
+        v-if="total > 0"
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="total"
+        layout="total, sizes, prev, pager, next"
+        hide-on-single-page
+      />
+    </div>
 
     <el-dialog v-model="create.open" title="新建调用方" width="460px">
       <el-form label-width="90px">
@@ -95,13 +119,43 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { request, formatWhen } from '../api/http'
+import { usePagination } from '../composables/usePagination'
+import { useColumnPrefs } from '../composables/useColumnPrefs'
+import ColumnSettings from '../components/ColumnSettings.vue'
 
 const clients = ref([])
 const loading = ref(false)
 const loadError = ref('')
+const keyword = ref('')
+const statusFilter = ref('')
+
+const columns = [
+  { key: 'clientId', label: '调用方标识', locked: true },
+  { key: 'name', label: '名称' },
+  { key: 'enabled', label: '状态' },
+  { key: 'secretConfigured', label: '密钥' },
+  { key: 'createdAt', label: '创建时间' },
+  { key: 'actions', label: '操作', locked: true }
+]
+
+const { visible, reset: resetColumns } = useColumnPrefs('clients', columns)
+
+const filtered = computed(() => {
+  const k = keyword.value.trim().toLowerCase()
+  return clients.value.filter(c => {
+    if (statusFilter.value === 'enabled' && !c.enabled) return false
+    if (statusFilter.value === 'disabled' && c.enabled) return false
+    if (!k) return true
+    return (c.clientId || '').toLowerCase().includes(k) || (c.name || '').toLowerCase().includes(k)
+  })
+})
+
+const { page, pageSize, total, pageRows } = usePagination(filtered, {
+  resetKey: () => [keyword.value, statusFilter.value]
+})
 const create = reactive({ open: false, clientId: '', name: '', submitting: false })
 const secret = reactive({ open: false, client: null, value: '' })
 const detail = reactive({ open: false, clientId: '', loading: false, usage: null, sessions: [] })
