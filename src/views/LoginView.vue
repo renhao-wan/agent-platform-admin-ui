@@ -4,13 +4,13 @@
       <div class="login-brand">
         <BrandMark class="brand-mark" />
         <div>
-          <div class="name">AI 接入平台</div>
+          <div class="name">企业 AI 接入平台</div>
           <div class="role">管理后台</div>
         </div>
       </div>
       <div class="login-intro">
-        <h2>连接存量业务系统<br>与 AI 对话</h2>
-        <p>业务系统通过 OpenAPI 契约声明接口与权限要求；平台据此对账出工具，并在执行前完成权限校验与敏感操作确认。</p>
+        <h2>员工说一句话，<br>AI 去操作公司内部的业务系统</h2>
+        <p>业务系统不做 AI 改造，提供 OpenAPI 契约即可把接口注册为工具；模型由平台统一供给，敏感操作需要人工确认。</p>
         <ul class="login-facts">
           <li><span class="fact-key">契约对账</span><span>按来源拉取 OpenAPI 契约，自动收敛可用工具</span></li>
           <li><span class="fact-key">调用前鉴权</span><span>工具转发前按权限集合判权，无权调用不会触达业务系统</span></li>

@@ -4,12 +4,12 @@
       <div class="brand-box">
         <BrandMark class="brand-mark" />
         <div>
-          <div class="brand-title">AI 接入平台</div>
+          <div class="brand-title">企业 AI 接入平台</div>
           <div class="brand-sub">管理后台</div>
         </div>
       </div>
       <NavMenu />
-      <div class="sidebar-foot">存量业务系统 AI 接入控制台。终端用户入口为飞书机器人。</div>
+      <div class="sidebar-foot">面向存量业务系统的企业 AI 接入平台。终端用户入口为飞书机器人。</div>
     </aside>
 
     <header class="topbar">
@@ -48,7 +48,7 @@
         <div class="brand-box">
           <BrandMark class="brand-mark" />
           <div>
-            <div class="brand-title">AI 接入平台</div>
+            <div class="brand-title">企业 AI 接入平台</div>
             <div class="brand-sub">管理后台</div>
           </div>
         </div>
