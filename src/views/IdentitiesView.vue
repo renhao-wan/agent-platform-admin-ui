@@ -12,19 +12,19 @@
     </div>
 
     <div class="toolbar">
-      <el-select v-model="filter.provider" placeholder="全部渠道" clearable style="width:200px" @change="load">
+      <el-select v-model="filters.provider" placeholder="全部渠道" clearable style="width:200px">
         <el-option label="全部" value="" />
         <el-option label="飞书（feishu）" value="feishu" />
         <el-option label="本地（local）" value="local" />
       </el-select>
-      <el-input v-model="keyword" placeholder="按外部用户标识 / 平台用户搜索" clearable style="width:260px" />
-      <span class="hint">共 {{ filtered.length }} / {{ identities.length }} 条</span>
+      <el-input v-model="filters.keyword" placeholder="按外部用户标识 / 平台用户搜索" clearable style="width:260px" />
+      <span class="hint">共 {{ total }} 条</span>
     </div>
 
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
 
     <el-table v-loading="loading" :data="pageRows"
-              :empty-text="identities.length ? '没有匹配的身份绑定，试试清除搜索条件' : '暂无入站身份绑定'">
+              :empty-text="hasFilters ? '没有匹配的身份绑定，试试清除搜索条件' : '暂无入站身份绑定'">
       <el-table-column v-if="visible.provider" label="来源渠道" width="120">
         <template #default="{ row }">{{ providerLabel(row.provider) }}</template>
       </el-table-column>
@@ -51,12 +51,14 @@
       <ColumnSettings :columns="columns" :visible="visible" @reset="resetColumns" />
       <el-pagination
         v-if="total > 0"
-        v-model:current-page="page"
-        v-model:page-size="pageSize"
+        :current-page="page"
+        :page-size="pageSize"
         :page-sizes="[10, 20, 50, 100]"
         :total="total"
         layout="total, sizes, prev, pager, next"
         hide-on-single-page
+        @current-change="changePage"
+        @size-change="changePageSize"
       />
     </div>
 
@@ -87,19 +89,14 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { request, formatWhen } from '../api/http'
-import { usePagination } from '../composables/usePagination'
+import { request, formatWhen, buildQuery } from '../api/http'
+import { useServerList } from '../composables/useServerList'
 import { useColumnPrefs } from '../composables/useColumnPrefs'
 import ColumnSettings from '../components/ColumnSettings.vue'
 
-const identities = ref([])
 const users = ref([])
-const loading = ref(false)
-const loadError = ref('')
-const filter = reactive({ provider: '' })
-const keyword = ref('')
 
 const columns = [
   { key: 'provider', label: '来源渠道' },
@@ -111,20 +108,19 @@ const columns = [
 
 const { visible, reset: resetColumns } = useColumnPrefs('identities', columns)
 
-const filtered = computed(() => {
-  const k = keyword.value.trim().toLowerCase()
-  if (!k) return identities.value
-  return identities.value.filter(row =>
-    (row.externalUserId || '').toLowerCase().includes(k) ||
-    (row.provider || '').toLowerCase().includes(k) ||
-    providerLabel(row.provider).toLowerCase().includes(k) ||
-    `#${row.userId}`.includes(k) ||
-    userLabel(row.userId).toLowerCase().includes(k))
-})
-
-const { page, pageSize, total, pageRows } = usePagination(filtered, {
-  resetKey: () => [keyword.value, filter.provider]
-})
+const {
+  rows: pageRows, total, page, pageSize, loading, error: loadError,
+  filters, hasFilters, load, changePage, changePageSize
+} = useServerList(
+  query => request(`/admin/identities${buildQuery({
+    page: query.page,
+    size: query.size,
+    provider: query.provider,
+    keyword: query.keyword
+  })}`),
+  { provider: '', keyword: '' },
+  { errorMessage: '加载身份绑定失败' }
+)
 const bind = reactive({ open: false, provider: 'feishu', externalUserId: '', userId: null, submitting: false })
 
 const ROLE_LABELS = { ADMIN: '管理员', STAFF: '员工' }
@@ -144,29 +140,17 @@ function userLabel(id) {
   return user ? `@${user.username}` : ''
 }
 
-async function load() {
-  loading.value = true
-  loadError.value = ''
-  try {
-    const q = filter.provider ? `?provider=${encodeURIComponent(filter.provider)}` : ''
-    identities.value = (await request(`/admin/identities${q}`)) || []
-  } catch (e) {
-    loadError.value = e.message || '加载身份绑定失败'
-  } finally {
-    loading.value = false
-  }
-}
-
 async function loadUsers() {
   try {
-    users.value = (await request('/admin/users')) || []
+    const data = await request('/admin/users?size=100')
+    users.value = data?.items || []
   } catch (_) {
     users.value = []
   }
 }
 
 function openBind() {
-  bind.provider = filter.provider || 'feishu'
+  bind.provider = filters.provider || 'feishu'
   bind.externalUserId = ''
   bind.userId = null
   bind.open = true

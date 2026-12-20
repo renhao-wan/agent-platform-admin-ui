@@ -14,21 +14,21 @@
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
 
     <div class="toolbar">
-      <el-input v-model="keyword" placeholder="按用户名 / 用户 ID 搜索" clearable style="width:240px" />
-      <el-select v-model="roleFilter" placeholder="全部角色" clearable style="width:150px">
+      <el-input v-model="filters.keyword" placeholder="按用户名 / 用户 ID 搜索" clearable style="width:240px" />
+      <el-select v-model="filters.role" placeholder="全部角色" clearable style="width:150px">
         <el-option label="全部角色" value="" />
         <el-option v-for="r in roleOptions" :key="r.code" :label="r.name" :value="r.code" />
       </el-select>
-      <el-select v-model="statusFilter" placeholder="全部状态" clearable style="width:140px">
+      <el-select v-model="filters.enabled" placeholder="全部状态" clearable style="width:140px">
         <el-option label="全部状态" value="" />
         <el-option label="启用" value="enabled" />
         <el-option label="停用" value="disabled" />
       </el-select>
-      <span class="hint">共 {{ filtered.length }} / {{ users.length }} 位用户</span>
+      <span class="hint">共 {{ total }} 位用户</span>
     </div>
 
     <el-table v-loading="loading" :data="pageRows"
-              :empty-text="users.length ? '没有匹配的用户，试试清除搜索或筛选条件' : '暂无用户'">
+              :empty-text="hasFilters ? '没有匹配的用户，试试清除搜索或筛选条件' : '暂无用户'">
       <el-table-column v-if="visible.id" prop="id" label="ID" width="80" align="right" />
       <el-table-column v-if="visible.username" prop="username" label="用户名" min-width="140" />
       <el-table-column v-if="visible.role" label="角色" min-width="210">
@@ -53,12 +53,14 @@
       <ColumnSettings :columns="columns" :visible="visible" @reset="resetColumns" />
       <el-pagination
         v-if="total > 0"
-        v-model:current-page="page"
-        v-model:page-size="pageSize"
+        :current-page="page"
+        :page-size="pageSize"
         :page-sizes="[10, 20, 50, 100]"
         :total="total"
         layout="total, sizes, prev, pager, next"
         hide-on-single-page
+        @current-change="changePage"
+        @size-change="changePageSize"
       />
     </div>
 
@@ -89,22 +91,16 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { request, formatWhen } from '../api/http'
+import { request, formatWhen, buildQuery } from '../api/http'
 import { hasPerm } from '../stores/auth'
-import { usePagination } from '../composables/usePagination'
+import { useServerList } from '../composables/useServerList'
 import { useColumnPrefs } from '../composables/useColumnPrefs'
 import ColumnSettings from '../components/ColumnSettings.vue'
 
-const users = ref([])
 const roles = ref([])
 const roleOptions = ref([])
-const loading = ref(false)
-const loadError = ref('')
-const keyword = ref('')
-const roleFilter = ref('')
-const statusFilter = ref('')
 const create = reactive({ open: false, username: '', password: '', role: 'STAFF', submitting: false })
 
 const columns = [
@@ -117,20 +113,20 @@ const columns = [
 
 const { visible, reset: resetColumns } = useColumnPrefs('users', columns)
 
-const filtered = computed(() => {
-  const k = keyword.value.trim().toLowerCase()
-  return users.value.filter(u => {
-    if (roleFilter.value && u.role !== roleFilter.value) return false
-    if (statusFilter.value === 'enabled' && !u.enabled) return false
-    if (statusFilter.value === 'disabled' && u.enabled) return false
-    if (!k) return true
-    return (u.username || '').toLowerCase().includes(k) || String(u.id).includes(k)
-  })
-})
-
-const { page, pageSize, total, pageRows } = usePagination(filtered, {
-  resetKey: () => [keyword.value, roleFilter.value, statusFilter.value]
-})
+const {
+  rows: pageRows, total, page, pageSize, loading, error: loadError,
+  filters, hasFilters, load, changePage, changePageSize
+} = useServerList(
+  query => request(`/admin/users${buildQuery({
+    page: query.page,
+    size: query.size,
+    keyword: query.keyword,
+    role: query.role,
+    enabled: query.enabled === '' ? '' : query.enabled === 'enabled'
+  })}`),
+  { keyword: '', role: '', enabled: '' },
+  { mapRow: u => ({ ...u, _busy: false }), errorMessage: '加载用户失败' }
+)
 
 async function loadRoles() {
   try {
@@ -144,19 +140,6 @@ async function loadRoles() {
   }
   if (!roleOptions.value.some(r => r.code === create.role)) {
     create.role = roleOptions.value.length ? roleOptions.value[roleOptions.value.length - 1].code : 'STAFF'
-  }
-}
-
-async function load() {
-  loading.value = true
-  loadError.value = ''
-  try {
-    const data = await request('/admin/users')
-    users.value = (data || []).map(u => ({ ...u, _busy: false }))
-  } catch (e) {
-    loadError.value = e.message || '加载用户失败'
-  } finally {
-    loading.value = false
   }
 }
 

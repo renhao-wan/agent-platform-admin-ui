@@ -13,17 +13,16 @@
     </div>
 
     <div class="toolbar">
-      <el-input v-model="filter.sourceKey" placeholder="按来源标识过滤" clearable style="width:200px"
-                @keyup.enter="load" @clear="load" />
-      <el-input v-model="keyword" placeholder="按平台用户 ID / 业务系统用户号搜索" clearable style="width:280px" />
+      <el-input v-model="filters.sourceKey" placeholder="按来源标识过滤" clearable style="width:200px" />
+      <el-input v-model="filters.keyword" placeholder="按平台用户 ID / 业务系统用户号搜索" clearable style="width:280px" />
       <el-button @click="load">查询</el-button>
-      <span class="hint">共 {{ filtered.length }} / {{ mappings.length }} 条</span>
+      <span class="hint">共 {{ total }} 条</span>
     </div>
 
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
 
     <el-table v-loading="loading" :data="pageRows"
-              :empty-text="mappings.length ? '没有匹配的映射，试试清除搜索条件' : '暂无映射，新增或导入后在这里查看'">
+              :empty-text="hasFilters ? '没有匹配的映射，试试清除搜索条件' : '暂无映射，新增或导入后在这里查看'">
       <el-table-column v-if="visible.sourceKey" prop="sourceKey" label="来源标识" min-width="150" />
       <el-table-column v-if="visible.userId" prop="userId" label="平台用户 ID" width="120" align="right" />
       <el-table-column v-if="visible.externalUserId" prop="externalUserId" label="业务系统用户号" min-width="180" />
@@ -42,12 +41,14 @@
       <ColumnSettings :columns="columns" :visible="visible" @reset="resetColumns" />
       <el-pagination
         v-if="total > 0"
-        v-model:current-page="page"
-        v-model:page-size="pageSize"
+        :current-page="page"
+        :page-size="pageSize"
         :page-sizes="[10, 20, 50, 100]"
         :total="total"
         layout="total, sizes, prev, pager, next"
         hide-on-single-page
+        @current-change="changePage"
+        @size-change="changePageSize"
       />
     </div>
 
@@ -99,17 +100,12 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { request, formatWhen } from '../api/http'
-import { usePagination } from '../composables/usePagination'
+import { request, formatWhen, buildQuery } from '../api/http'
+import { useServerList } from '../composables/useServerList'
 import { useColumnPrefs } from '../composables/useColumnPrefs'
 import ColumnSettings from '../components/ColumnSettings.vue'
 
-const mappings = ref([])
 const knownSources = ref([])
-const loading = ref(false)
-const loadError = ref('')
-const filter = reactive({ sourceKey: '' })
-const keyword = ref('')
 
 const columns = [
   { key: 'sourceKey', label: '来源标识', locked: true },
@@ -121,51 +117,40 @@ const columns = [
 
 const { visible, reset: resetColumns } = useColumnPrefs('mappings', columns)
 
-const filtered = computed(() => {
-  const k = keyword.value.trim().toLowerCase()
-  if (!k) return mappings.value
-  return mappings.value.filter(m =>
-    String(m.userId ?? '').includes(k) || (m.externalUserId || '').toLowerCase().includes(k))
-})
-
-const { page, pageSize, total, pageRows } = usePagination(filtered, {
-  resetKey: () => [keyword.value, filter.sourceKey]
-})
+const {
+  rows: pageRows, total, page, pageSize, loading, error: loadError,
+  filters, hasFilters, load, changePage, changePageSize
+} = useServerList(
+  query => request(`/admin/mappings${buildQuery({
+    page: query.page,
+    size: query.size,
+    sourceKey: query.sourceKey,
+    keyword: query.keyword
+  })}`),
+  { sourceKey: '', keyword: '' },
+  { errorMessage: '加载映射失败' }
+)
 const form = reactive({ open: false, editing: false, sourceKey: '', userId: '', externalUserId: '', submitting: false })
 const importState = reactive({ open: false, csv: '', submitting: false, result: null })
 
 const sourceOptions = computed(() => {
   const set = new Set(knownSources.value)
-  for (const m of mappings.value) set.add(m.sourceKey)
   if (form.sourceKey) set.add(form.sourceKey)
   return Array.from(set).sort()
 })
 
 async function loadSourcesBestEffort() {
   try {
-    const list = await request('/admin/sources')
-    knownSources.value = (list || []).map(s => s.sourceKey)
+    const data = await request('/admin/sources?size=100')
+    knownSources.value = (data?.items || []).map(s => s.sourceKey)
   } catch (_) {
     knownSources.value = []
   }
 }
 
-async function load() {
-  loading.value = true
-  loadError.value = ''
-  try {
-    const q = filter.sourceKey.trim() ? `?sourceKey=${encodeURIComponent(filter.sourceKey.trim())}` : ''
-    mappings.value = (await request(`/admin/mappings${q}`)) || []
-  } catch (e) {
-    loadError.value = e.message || '加载映射失败'
-  } finally {
-    loading.value = false
-  }
-}
-
 function openForm(row) {
   form.editing = !!row
-  form.sourceKey = row?.sourceKey || (filter.sourceKey.trim() || '')
+  form.sourceKey = row?.sourceKey || (filters.sourceKey.trim() || '')
   form.userId = row ? String(row.userId) : ''
   form.externalUserId = row?.externalUserId || ''
   form.open = true

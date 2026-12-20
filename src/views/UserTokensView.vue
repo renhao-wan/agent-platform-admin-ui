@@ -13,20 +13,20 @@
     </div>
 
     <div class="toolbar">
-      <el-input v-model="filter.sourceKey" placeholder="按来源标识过滤" clearable style="width:200px" @change="load" />
-      <el-input v-model="keyword" placeholder="按平台用户 / 后台用户名搜索" clearable style="width:240px" />
-      <el-select v-model="statusFilter" placeholder="全部状态" clearable style="width:140px">
+      <el-input v-model="filters.sourceKey" placeholder="按来源标识过滤" clearable style="width:200px" />
+      <el-input v-model="filters.keyword" placeholder="按平台用户 / 后台用户名搜索" clearable style="width:240px" />
+      <el-select v-model="filters.status" placeholder="全部状态" clearable style="width:140px">
         <el-option label="全部状态" value="" />
         <el-option label="有效" value="ACTIVE" />
         <el-option label="已失效" value="INVALID" />
       </el-select>
-      <span class="hint">共 {{ filtered.length }} / {{ bindings.length }} 条绑定</span>
+      <span class="hint">共 {{ total }} 条绑定</span>
     </div>
 
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
 
     <el-table v-loading="loading" :data="pageRows" row-key="id"
-              :empty-text="bindings.length ? '没有匹配的绑定，试试清除搜索或筛选条件' : '暂无个人令牌绑定'">
+              :empty-text="hasFilters ? '没有匹配的绑定，试试清除搜索或筛选条件' : '暂无个人令牌绑定'">
       <el-table-column v-if="visible.sourceKey" label="业务系统" width="170">
         <template #default="{ row }"><span class="mono">{{ row.sourceKey }}</span></template>
       </el-table-column>
@@ -66,31 +66,26 @@
       <ColumnSettings :columns="columns" :visible="visible" @reset="resetColumns" />
       <el-pagination
         v-if="total > 0"
-        v-model:current-page="page"
-        v-model:page-size="pageSize"
+        :current-page="page"
+        :page-size="pageSize"
         :page-sizes="[10, 20, 50, 100]"
         :total="total"
         layout="total, sizes, prev, pager, next"
         hide-on-single-page
+        @current-change="changePage"
+        @size-change="changePageSize"
       />
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { request, formatWhen } from '../api/http'
-import { usePagination } from '../composables/usePagination'
+import { request, formatWhen, buildQuery } from '../api/http'
+import { useServerList } from '../composables/useServerList'
 import { useColumnPrefs } from '../composables/useColumnPrefs'
 import ColumnSettings from '../components/ColumnSettings.vue'
-
-const bindings = ref([])
-const loading = ref(false)
-const loadError = ref('')
-const filter = reactive({ sourceKey: '' })
-const keyword = ref('')
-const statusFilter = ref('')
 
 const columns = [
   { key: 'sourceKey', label: '业务系统', locked: true },
@@ -104,36 +99,20 @@ const columns = [
 
 const { visible, reset: resetColumns } = useColumnPrefs('user-tokens', columns)
 
-const filtered = computed(() => {
-  const k = keyword.value.trim().toLowerCase()
-  return bindings.value.filter(row => {
-    if (statusFilter.value === 'ACTIVE' && row.status !== 'ACTIVE') return false
-    if (statusFilter.value === 'INVALID' && row.status === 'ACTIVE') return false
-    if (!k) return true
-    return (row.platformUsername || '').toLowerCase().includes(k) ||
-      (row.backendUsername || '').toLowerCase().includes(k) ||
-      `#${row.userId}`.includes(k) ||
-      (row.sourceKey || '').toLowerCase().includes(k)
-  })
-})
-
-const { page, pageSize, total, pageRows } = usePagination(filtered, {
-  resetKey: () => [keyword.value, statusFilter.value, filter.sourceKey]
-})
-
-async function load() {
-  loading.value = true
-  loadError.value = ''
-  try {
-    const key = filter.sourceKey.trim()
-    const q = key ? `?sourceKey=${encodeURIComponent(key)}` : ''
-    bindings.value = (await request(`/admin/user-tokens${q}`)) || []
-  } catch (e) {
-    loadError.value = e.message || '加载个人令牌绑定失败'
-  } finally {
-    loading.value = false
-  }
-}
+const {
+  rows: pageRows, total, page, pageSize, loading, error: loadError,
+  filters, hasFilters, load, changePage, changePageSize
+} = useServerList(
+  query => request(`/admin/user-tokens${buildQuery({
+    page: query.page,
+    size: query.size,
+    sourceKey: query.sourceKey,
+    keyword: query.keyword,
+    status: query.status
+  })}`),
+  { sourceKey: '', keyword: '', status: '' },
+  { errorMessage: '加载个人令牌绑定失败' }
+)
 
 async function revoke(row) {
   try {

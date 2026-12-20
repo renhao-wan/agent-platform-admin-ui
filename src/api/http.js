@@ -61,6 +61,16 @@ export async function request(path, options = {}) {
   return payload
 }
 
+export function buildQuery(params = {}) {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === '') continue
+    search.append(key, String(value))
+  }
+  const qs = search.toString()
+  return qs ? `?${qs}` : ''
+}
+
 export function formatWhen(iso) {
   if (!iso) return '—'
   const s = String(iso)

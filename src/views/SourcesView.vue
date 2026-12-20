@@ -15,25 +15,25 @@
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
 
     <div class="toolbar">
-      <el-input v-model="keyword" placeholder="按来源标识 / 契约地址过滤" clearable style="width:280px" />
-      <el-select v-model="statusFilter" placeholder="全部对账状态" clearable style="width:160px">
+      <el-input v-model="filters.keyword" placeholder="按来源标识 / 契约地址过滤" clearable style="width:280px" />
+      <el-select v-model="filters.status" placeholder="全部对账状态" clearable style="width:160px">
         <el-option label="全部对账状态" value="" />
         <el-option label="对账正常" value="OK" />
         <el-option label="对账失败" value="FAILED" />
         <el-option label="契约冲突" value="CONFLICT" />
-        <el-option label="对账中" value="BUSY" />
+        <el-option label="待首次对账" value="PENDING" />
         <el-option label="已下线" value="RETIRED" />
       </el-select>
-      <el-select v-model="enabledFilter" placeholder="全部启用状态" clearable style="width:150px">
+      <el-select v-model="filters.enabled" placeholder="全部启用状态" clearable style="width:150px">
         <el-option label="全部启用状态" value="" />
         <el-option label="启用" value="enabled" />
         <el-option label="停用" value="disabled" />
       </el-select>
-      <span class="hint">共 {{ filtered.length }} / {{ sources.length }} 个来源</span>
+      <span class="hint">共 {{ total }} 个来源</span>
     </div>
 
     <el-table v-loading="loading" :data="pageRows" row-key="sourceKey"
-              :empty-text="sources.length ? '没有匹配的来源，试试清除筛选条件' : '还没有登记契约来源'">
+              :empty-text="hasFilters ? '没有匹配的来源，试试清除筛选条件' : '还没有登记契约来源'">
       <el-table-column type="expand">
         <template #default="{ row }">
           <div style="padding:4px 8px">
@@ -119,12 +119,14 @@
       <ColumnSettings :columns="columns" :visible="visible" @reset="resetColumns" />
       <el-pagination
         v-if="total > 0"
-        v-model:current-page="page"
-        v-model:page-size="pageSize"
+        :current-page="page"
+        :page-size="pageSize"
         :page-sizes="[10, 20, 50, 100]"
         :total="total"
         layout="total, sizes, prev, pager, next"
         hide-on-single-page
+        @current-change="changePage"
+        @size-change="changePageSize"
       />
     </div>
 
@@ -265,11 +267,11 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { request, formatWhen } from '../api/http'
+import { request, formatWhen, buildQuery } from '../api/http'
 import CredentialFields from '../components/CredentialFields.vue'
-import { usePagination } from '../composables/usePagination'
+import { useServerList } from '../composables/useServerList'
 import { useColumnPrefs } from '../composables/useColumnPrefs'
 import ColumnSettings from '../components/ColumnSettings.vue'
 
@@ -290,12 +292,6 @@ function emptyCredential() {
   }
 }
 
-const sources = ref([])
-const keyword = ref('')
-const statusFilter = ref('')
-const enabledFilter = ref('')
-const loading = ref(false)
-const loadError = ref('')
 const syncingAll = ref(false)
 const form = reactive({
   open: false, editing: false, sourceKey: '', contractUrl: '', baseUrl: '',
@@ -331,21 +327,20 @@ const columns = [
 
 const { visible, reset: resetColumns } = useColumnPrefs('sources', columns)
 
-const filtered = computed(() => {
-  const k = keyword.value.trim().toLowerCase()
-  return sources.value.filter(s => {
-    if (statusFilter.value && s.status !== statusFilter.value) return false
-    if (enabledFilter.value === 'enabled' && !s.enabled) return false
-    if (enabledFilter.value === 'disabled' && s.enabled) return false
-    if (!k) return true
-    return (s.sourceKey || '').toLowerCase().includes(k) ||
-      (s.contractUrl || '').toLowerCase().includes(k)
-  })
-})
-
-const { page, pageSize, total, pageRows } = usePagination(filtered, {
-  resetKey: () => [keyword.value, statusFilter.value, enabledFilter.value]
-})
+const {
+  rows: pageRows, total, page, pageSize, loading, error: loadError,
+  filters, hasFilters, load, changePage, changePageSize
+} = useServerList(
+  query => request(`/admin/sources${buildQuery({
+    page: query.page,
+    size: query.size,
+    keyword: query.keyword,
+    status: query.status,
+    enabled: query.enabled === '' ? '' : query.enabled === 'enabled'
+  })}`),
+  { keyword: '', status: '', enabled: '' },
+  { mapRow: s => ({ ...s, _syncing: false }), errorMessage: '加载来源失败' }
+)
 
 function statusType(status) {
   switch (status) {
@@ -407,19 +402,6 @@ function formatBreaking(item) {
   if (item == null) return ''
   if (typeof item === 'string') return item
   return JSON.stringify(item)
-}
-
-async function load() {
-  loading.value = true
-  loadError.value = ''
-  try {
-    const data = await request('/admin/sources')
-    sources.value = (data || []).map(s => ({ ...s, _syncing: false }))
-  } catch (e) {
-    loadError.value = e.message || '加载来源失败'
-  } finally {
-    loading.value = false
-  }
 }
 
 async function syncAll() {
