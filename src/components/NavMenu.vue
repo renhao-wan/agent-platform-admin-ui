@@ -36,6 +36,7 @@ import {
   Key,
   Lock,
   Monitor,
+  Postcard,
   Share,
   Tools,
   User
@@ -62,7 +63,7 @@ const allGroups = [
       { to: '/sources', label: '契约来源', icon: Connection, perm: 'admin:source' },
       { to: '/tools', label: '工具目录', icon: Tools, perm: 'admin:tool' },
       { to: '/mappings', label: '业务系统映射', icon: Share, perm: 'admin:console' },
-      { to: '/identities', label: '入站身份绑定', icon: Key, perm: 'admin:console' },
+      { to: '/identities', label: '入站身份绑定', icon: Postcard, perm: 'admin:console' },
       { to: '/user-tokens', label: '个人令牌绑定', icon: Key, perm: 'admin:console' },
       { to: '/clients', label: '调用方', icon: Monitor, perm: 'admin:console' },
       { to: '/models', label: '模型配置', icon: Cpu, perm: 'admin:console' }
