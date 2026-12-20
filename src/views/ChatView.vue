@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h1>对话调试</h1>
-        <div class="sub">用当前账号发起真实对话，观察决策计划、工具调用与人工确认；与飞书入口共用同一套会话、权限闸门和指标。</div>
+        <div class="sub">用当前账号发起真实对话，观察决策计划、工具调用与人工确认；与飞书入口共用同一套对话链路、权限闸门和指标。</div>
       </div>
     </div>
 
@@ -73,7 +73,7 @@
           </span>
           <el-tag size="small" :type="statusType">{{ statusText }}</el-tag>
           <span>工具调用 {{ toolSteps }} 次</span>
-          <span v-if="usage" class="meta-usage" :title="`prompt ${usage.promptTokens} / completion ${usage.completionTokens}`">
+          <span v-if="usage" class="meta-usage" :title="`输入 ${usage.promptTokens} / 输出 ${usage.completionTokens}`">
             累计 {{ Number(usage.totalTokens || 0).toLocaleString('zh-CN') }} tokens · {{ usage.calls }} 次调用
           </span>
           <span class="spacer" />
@@ -220,7 +220,7 @@ function applyEvent(name, data) {
       const duration = pendingToolAt == null ? null : Math.max(0, Math.round(performance.now() - pendingToolAt))
       pendingToolAt = null
       const { summary, bad } = summarizeToolResult(data.summary)
-      if (/权限不足/.test(String(data.summary || ''))) errorHint.value = '本次工具调用被权限闸门 2 拒绝'
+      if (/权限不足/.test(String(data.summary || ''))) errorHint.value = '本次工具调用未通过权限校验'
       nodes.value.push(makeNode('tool_result', `工具结果 · ${data.tool || ''}`, `→ ${summary}`, {
         tagType: bad ? 'danger' : 'success',
         meta: duration == null ? '' : `${duration} ms`,

@@ -15,7 +15,7 @@
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
 
     <div class="toolbar">
-      <el-input v-model="keyword" placeholder="按 sourceKey / contractUrl 过滤" clearable style="width:280px" />
+      <el-input v-model="keyword" placeholder="按来源标识 / 契约地址过滤" clearable style="width:280px" />
       <span class="hint">共 {{ filtered.length }} 个来源</span>
     </div>
 

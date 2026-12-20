@@ -47,7 +47,7 @@ ADMIN_UI_IMAGE=ghcr.io/<owner>/agent-platform-admin-ui:<版本 tag，如 v0.5.0>
 
 `.github/workflows/build.yml`：
 
-- 推送 `v*` 发布 tag（如 `git tag -a v0.5.0 -m "release v0.5.0" && git push origin v0.5.0`）时跑 `npm ci && npm run build`，并推送镜像 `ghcr.io/<owner>/agent-platform-admin-ui:v0.5.0`
+- 推送 `v*` 发布 tag（如 `git tag -a v0.5.0 -m "release v0.5.0" && git push origin v0.5.0`）时由 Dockerfile 内的 `npm ci && npm run build` 构建，并推送镜像 `ghcr.io/<owner>/agent-platform-admin-ui:v0.5.0`
 - 普通 `main` 提交不构建镜像，也不维护 `latest`；需要重建某个版本时在 Actions 重跑对应 tag 的 workflow
 - 镜像包 `agent-platform-admin-ui` 首次推送后需设为 public，服务器才能 pull
 - 服务器发布由部署仓库 `agent-platform-deploy` 的 workflow 手动触发，通过 `admin_ui_tag` 输入填写本次版本 tag（例如 `v0.5.0`）

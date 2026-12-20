@@ -14,7 +14,7 @@
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
 
     <el-table v-loading="loading" :data="clients" empty-text="还没有调用方">
-      <el-table-column label="clientId" min-width="140">
+      <el-table-column label="调用方标识" min-width="140">
         <template #default="{ row }"><span class="mono">{{ row.clientId }}</span></template>
       </el-table-column>
       <el-table-column prop="name" label="名称" min-width="150" />
@@ -42,8 +42,8 @@
 
     <el-dialog v-model="create.open" title="新建调用方" width="460px">
       <el-form label-width="90px">
-        <el-form-item label="clientId" required>
-          <el-input v-model="create.clientId" placeholder="字母、数字、点、下划线、连字符，最长 64" />
+        <el-form-item label="调用方标识" required>
+          <el-input v-model="create.clientId" placeholder="字母、数字、点、下划线、连字符，最长 64，如 feishu-bot" />
         </el-form-item>
         <el-form-item label="名称" required>
           <el-input v-model="create.name" placeholder="如 飞书机器人 / 测试客户端" />
@@ -59,7 +59,7 @@
       <el-alert type="warning" :closable="false" show-icon
                 title="请立即复制保存。关闭后无法再次查看，只能重新创建调用方。" style="margin-bottom:12px" />
       <el-descriptions :column="1" border>
-        <el-descriptions-item label="clientId"><span class="mono">{{ secret.client?.clientId }}</span></el-descriptions-item>
+        <el-descriptions-item label="调用方标识"><span class="mono">{{ secret.client?.clientId }}</span></el-descriptions-item>
         <el-descriptions-item label="名称">{{ secret.client?.name }}</el-descriptions-item>
         <el-descriptions-item label="clientSecret">
           <span class="mono" style="word-break:break-all">{{ secret.value }}</span>
@@ -75,8 +75,8 @@
       <div v-loading="detail.loading">
         <div v-if="detail.usage" class="stats-row">
           <div class="stat-chip"><b>{{ detail.usage.totalTokens }}</b>总 tokens</div>
-          <div class="stat-chip"><b>{{ detail.usage.promptTokens }}</b>prompt</div>
-          <div class="stat-chip"><b>{{ detail.usage.completionTokens }}</b>completion</div>
+          <div class="stat-chip"><b>{{ detail.usage.promptTokens }}</b>输入 tokens</div>
+          <div class="stat-chip"><b>{{ detail.usage.completionTokens }}</b>输出 tokens</div>
           <div class="stat-chip"><b>{{ detail.usage.calls }}</b>调用次数</div>
         </div>
         <el-table :data="detail.sessions" max-height="360" empty-text="该调用方暂无会话">
@@ -128,7 +128,7 @@ function openCreate() {
 async function submitCreate() {
   const clientId = create.clientId.trim()
   const name = create.name.trim()
-  if (!clientId || !name) return ElMessage.warning('请填写 clientId 与名称')
+  if (!clientId || !name) return ElMessage.warning('请填写调用方标识与名称')
   create.submitting = true
   try {
     const result = await request('/admin/clients', { method: 'POST', body: { clientId, name } })

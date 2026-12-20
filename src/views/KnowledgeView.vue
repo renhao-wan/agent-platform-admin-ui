@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h1>知识检索</h1>
-        <div class="sub">用指定角色跑一次真实检索，观察命中片段与 SQL 级权限过滤效果（例如切换 STAFF 验证受限文档不可见）。</div>
+        <div class="sub">用指定角色跑一次真实检索，观察命中片段与按角色过滤的效果（例如切换 STAFF 验证受限文档不可见）。</div>
       </div>
       <div>
         <el-button :loading="reindexing" @click="reindex(false)">增量重建索引</el-button>
@@ -17,8 +17,8 @@
       <el-input v-model="query" placeholder="输入检索问题，如：请假制度怎么规定？" clearable style="width:380px"
                 @keyup.enter="search" />
       <el-select v-model="role" clearable placeholder="指定角色（留空按当前角色）" style="width:220px">
-        <el-option label="管理员 ADMIN" value="ADMIN" />
-        <el-option label="员工 STAFF" value="STAFF" />
+        <el-option label="管理员（ADMIN）" value="ADMIN" />
+        <el-option label="员工（STAFF）" value="STAFF" />
       </el-select>
       <el-input-number v-model="topK" :min="1" :max="10" style="width:110px" />
       <el-button type="primary" :loading="searching" @click="search">检索</el-button>

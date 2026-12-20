@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h1>业务系统映射</h1>
-        <div class="sub">平台用户 → 业务系统用户号（出站映射）。工具转发时用它填 X-On-Behalf-Of-User；查不到映射会 fail-closed，不会退回平台 uid。</div>
+        <div class="sub">平台用户 → 业务系统用户号（出站映射）。工具转发时用它填 X-On-Behalf-Of-User；查不到映射会直接拒绝调用，不会退回平台 uid。</div>
       </div>
       <div>
         <el-button @click="load">刷新</el-button>
@@ -45,7 +45,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="平台用户 ID" required>
-          <el-input v-model="form.userId" :disabled="form.editing" placeholder="app_user.id，如 2" />
+          <el-input v-model="form.userId" :disabled="form.editing" placeholder="填写用户管理中的用户 ID，如 2" />
         </el-form-item>
         <el-form-item label="业务系统用户号" required>
           <el-input v-model="form.externalUserId" placeholder="如 1001 或外部系统账号" />

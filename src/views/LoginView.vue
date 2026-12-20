@@ -13,7 +13,7 @@
         <p>业务系统通过 OpenAPI 契约声明接口与权限要求；平台据此对账出工具，并在执行前完成权限校验与敏感操作确认。</p>
         <ul class="login-facts">
           <li><span class="fact-key">契约对账</span><span>按来源拉取 OpenAPI 契约，自动收敛可用工具</span></li>
-          <li><span class="fact-key">执行点鉴权</span><span>转发前按权限集合判权，无权调用不会触达业务系统</span></li>
+          <li><span class="fact-key">调用前鉴权</span><span>工具转发前按权限集合判权，无权调用不会触达业务系统</span></li>
           <li><span class="fact-key">人工确认</span><span>敏感操作挂起，等待发起人批准或拒绝</span></li>
         </ul>
       </div>
