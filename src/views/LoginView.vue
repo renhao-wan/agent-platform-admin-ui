@@ -9,7 +9,7 @@
         </div>
       </div>
       <div class="login-intro">
-        <h2>存量业务系统<br>接入 AI 的控制台</h2>
+        <h2>连接存量业务系统<br>与 AI 对话</h2>
         <p>业务系统通过 OpenAPI 契约声明接口与权限要求；平台据此对账出工具，并在执行前完成权限校验与敏感操作确认。</p>
         <ul class="login-facts">
           <li><span class="fact-key">契约对账</span><span>按来源拉取 OpenAPI 契约，自动收敛可用工具</span></li>
