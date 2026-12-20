@@ -21,6 +21,7 @@
     </aside>
 
     <main class="login-main">
+      <ThemeToggle class="login-theme" />
       <div class="login-card">
         <h1>登录管理后台</h1>
         <div class="sub">使用平台账号登录，进入对话调试与平台治理。</div>
@@ -45,6 +46,7 @@
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BrandMark from '../components/BrandMark.vue'
+import ThemeToggle from '../components/ThemeToggle.vue'
 import { request } from '../api/http'
 import { setAuth } from '../stores/auth'
 

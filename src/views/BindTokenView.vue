@@ -158,16 +158,15 @@ onMounted(load)
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: var(--bg, #f5f6f8);
+  background: var(--frame);
 }
 .bind-card {
   width: 100%;
   max-width: 520px;
-  background: #fff;
-  border: 1px solid var(--border, #e4e7ed);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 14px;
   padding: 26px 28px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
 }
 .bind-head {
   display: flex;
@@ -183,20 +182,20 @@ onMounted(load)
   font-size: 20px;
 }
 .bind-sub {
-  color: var(--text-secondary, #909399);
+  color: var(--muted);
   font-size: 13px;
   margin-top: 2px;
 }
 .bind-loading {
   padding: 36px 0;
   text-align: center;
-  color: var(--text-secondary, #909399);
+  color: var(--muted);
 }
 .bind-meta {
   margin-top: 18px;
   padding: 14px 16px;
   border-radius: 10px;
-  background: #f8f9fb;
+  background: var(--raised);
   display: grid;
   gap: 8px;
   font-size: 14px;
@@ -204,6 +203,6 @@ onMounted(load)
 .bind-label {
   display: inline-block;
   width: 110px;
-  color: var(--text-secondary, #909399);
+  color: var(--muted);
 }
 </style>

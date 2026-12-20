@@ -28,6 +28,7 @@
         <span class="current">{{ route.meta.title || '管理后台' }}</span>
       </div>
       <span class="spacer" />
+      <ThemeToggle />
       <div class="account">
         <span class="avatar">{{ initial }}</span>
         <div>
@@ -45,6 +46,7 @@
         </svg>
       </el-button>
       <span class="mobile-title">{{ route.meta.title || '管理后台' }}</span>
+      <ThemeToggle />
       <span class="avatar">{{ initial }}</span>
     </div>
 
@@ -81,6 +83,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { DArrowLeft, DArrowRight } from '@element-plus/icons-vue'
 import BrandMark from '../components/BrandMark.vue'
 import NavMenu from '../components/NavMenu.vue'
+import ThemeToggle from '../components/ThemeToggle.vue'
 import { auth, clearAuth } from '../stores/auth'
 
 const SIDEBAR_COLLAPSED_KEY = 'idt_admin_sidebar_collapsed'
