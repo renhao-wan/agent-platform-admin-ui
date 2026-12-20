@@ -4,7 +4,7 @@
       <div class="brand-box">
         <BrandMark class="brand-mark" />
         <div>
-          <div class="brand-title">AI 助手平台</div>
+          <div class="brand-title">AI 接入平台</div>
           <div class="brand-sub">管理后台</div>
         </div>
       </div>
@@ -48,7 +48,7 @@
         <div class="brand-box">
           <BrandMark class="brand-mark" />
           <div>
-            <div class="brand-title">AI 助手平台</div>
+            <div class="brand-title">AI 接入平台</div>
             <div class="brand-sub">管理后台</div>
           </div>
         </div>

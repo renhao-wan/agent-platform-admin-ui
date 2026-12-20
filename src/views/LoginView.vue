@@ -4,12 +4,12 @@
       <div class="login-brand">
         <BrandMark class="brand-mark" />
         <div>
-          <div class="name">AI 助手平台</div>
+          <div class="name">AI 接入平台</div>
           <div class="role">管理后台</div>
         </div>
       </div>
       <div class="login-intro">
-        <h2>存量业务系统接入 AI 的控制台</h2>
+        <h2>存量业务系统<br>接入 AI 的控制台</h2>
         <p>业务系统通过 OpenAPI 契约声明接口与权限要求；平台据此对账出工具，并在执行前完成权限校验与敏感操作确认。</p>
         <ul class="login-facts">
           <li><span class="fact-key">契约对账</span><span>按来源拉取 OpenAPI 契约，自动收敛可用工具</span></li>
@@ -35,7 +35,7 @@
           <div v-if="error" class="login-error" role="alert">{{ error }}</div>
           <el-button type="primary" class="login-submit" :loading="loading" @click="submit">登录</el-button>
         </el-form>
-        <div class="login-note">账号由管理员在「用户管理」中创建；如无法登录，请联系平台管理员。</div>
+        <div class="login-note">账号由管理员在「用户管理」中创建；无法登录请联系管理员。</div>
       </div>
     </main>
   </div>
