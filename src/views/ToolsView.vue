@@ -39,7 +39,16 @@
           <span class="mono" style="font-size:12px">{{ row.urlTemplate }}</span>
         </template>
       </el-table-column>
-      <el-table-column prop="sourceKey" label="来源" width="130" />
+      <el-table-column prop="sourceKey" label="来源" width="190">
+        <template #default="{ row }">
+          <span>{{ row.sourceKey }}</span>
+          <el-tag v-if="sourceIdentity[row.sourceKey] === 'shared-service-account'"
+                  size="small" type="warning" style="margin-left:6px"
+                  title="共享服务账号：该后台不区分用户，调用记录记在共享账号名下">
+            共享账号
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column label="权限要求" min-width="180">
         <template #default="{ row }">
           <div v-if="row.requiredPermission" class="policy-cell">
@@ -136,6 +145,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { request, formatWhen } from '../api/http'
 
 const tools = ref([])
+const sourceIdentity = ref({})
 const loading = ref(false)
 const loadError = ref('')
 const keyword = ref('')
@@ -183,6 +193,20 @@ async function load() {
     loadError.value = e.message || '加载工具失败'
   } finally {
     loading.value = false
+  }
+  loadSourceIdentity()
+}
+
+async function loadSourceIdentity() {
+  try {
+    const list = await request('/admin/sources')
+    const map = {}
+    for (const s of list || []) {
+      if (s.sourceKey && s.identityMode) map[s.sourceKey] = s.identityMode
+    }
+    sourceIdentity.value = map
+  } catch (_) {
+    // 来源身份标注是辅助信息，加载失败不影响工具目录
   }
 }
 

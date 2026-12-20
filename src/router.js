@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { auth, hasPerm } from './stores/auth'
 import AdminLayout from './layout/AdminLayout.vue'
 import LoginView from './views/LoginView.vue'
+import BindTokenView from './views/BindTokenView.vue'
 import ChatView from './views/ChatView.vue'
 import UsersView from './views/UsersView.vue'
 import RbacView from './views/RbacView.vue'
@@ -11,9 +12,11 @@ import ClientsView from './views/ClientsView.vue'
 import SourcesView from './views/SourcesView.vue'
 import ToolsView from './views/ToolsView.vue'
 import ModelsView from './views/ModelsView.vue'
+import UserTokensView from './views/UserTokensView.vue'
 
 const routes = [
   { path: '/login', component: LoginView, meta: { public: true } },
+  { path: '/bind-token', component: BindTokenView, meta: { public: true } },
   {
     path: '/',
     component: AdminLayout,
@@ -24,6 +27,7 @@ const routes = [
       { path: 'rbac', component: RbacView, meta: { title: '角色权限', perm: 'admin:rbac' } },
       { path: 'mappings', component: MappingsView, meta: { title: '业务系统映射', perm: 'admin:console' } },
       { path: 'identities', component: IdentitiesView, meta: { title: '入站身份绑定', perm: 'admin:console' } },
+      { path: 'user-tokens', component: UserTokensView, meta: { title: '个人令牌绑定', perm: 'admin:console' } },
       { path: 'clients', component: ClientsView, meta: { title: '调用方', perm: 'admin:console' } },
       { path: 'sources', component: SourcesView, meta: { title: '契约来源', perm: 'admin:source' } },
       { path: 'tools', component: ToolsView, meta: { title: '工具目录', perm: 'admin:tool' } },

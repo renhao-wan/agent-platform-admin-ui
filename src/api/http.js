@@ -7,10 +7,10 @@ import { auth, clearAuth } from '../stores/auth'
  * /api/v1/* 直接返回对象/数组，原样返回。
  */
 export async function request(path, options = {}) {
-  const { method = 'GET', body, headers = {}, signal } = options
+  const { method = 'GET', body, headers = {}, signal, publicEndpoint = false } = options
   const finalHeaders = { ...headers }
   const init = { method, headers: finalHeaders, signal }
-  if (auth.token) {
+  if (auth.token && !publicEndpoint) {
     finalHeaders.Authorization = `Bearer ${auth.token}`
   }
   if (body !== undefined && body !== null) {
@@ -36,7 +36,7 @@ export async function request(path, options = {}) {
   }
 
   const isLoginRequest = path === '/api/v1/auth/login'
-  if (resp.status === 401 && !isLoginRequest) {
+  if (resp.status === 401 && !isLoginRequest && !publicEndpoint) {
     clearAuth()
     if (router.currentRoute.value.path !== '/login') {
       router.replace({ path: '/login', query: { redirect: router.currentRoute.value.fullPath } })

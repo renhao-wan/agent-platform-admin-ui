@@ -25,10 +25,21 @@
           <div style="padding:4px 8px">
             <div class="hint">契约地址：<span class="mono">{{ row.contractUrl }}</span></div>
             <div class="hint">调用基地址：<span class="mono">{{ row.baseUrl || '（未配置）' }}</span></div>
-            <div class="hint">鉴权策略：{{ authTypeLabel(row.authType) }}</div>
             <div class="hint">
-              服务凭证：{{ row.serviceKeyConfigured ? '已配置' : '未配置' }}
-              <span v-if="row.contractHash" style="margin-left:10px">契约指纹：<span class="mono">{{ row.contractHash }}</span></span>
+              用户身份模式：{{ identityModeLabel(row.identityMode) }}
+              <span v-if="row.identityMode === 'delegation-header'">（代表用户头：<span class="mono">{{ row.onBehalfHeaderName || DEFAULT_ON_BEHALF_HEADER }}</span>）</span>
+              <span v-else-if="row.identityMode === 'shared-service-account'" style="color:var(--warning,#e6a23c)">该后台不区分用户</span>
+            </div>
+            <div v-if="row.identityMode === 'per-user-token'" class="hint">
+              连接凭证：每用户令牌（不使用来源连接凭证；校验地址 <span class="mono">{{ row.userTokenVerifyUrl || '未配置' }}</span>，请求头 <span class="mono">{{ row.userTokenHeaderName || 'Authorization' }}</span>）
+            </div>
+            <div v-else class="hint">连接凭证：{{ credentialSummary(row.invokeStrategyType, row.invokePublicConfig, row.invokeCredentialConfigured) }}</div>
+            <div class="hint">
+              契约拉取认证：{{ fetchModeLabel(row.contractFetchMode) }}
+              <span v-if="row.contractFetchMode === 'dedicated'"> · 拉取凭证：{{ credentialSummary(row.contractFetchStrategyType, row.contractFetchPublicConfig, row.contractFetchCredentialConfigured) }}</span>
+            </div>
+            <div class="hint">
+              <span v-if="row.contractHash">契约指纹：<span class="mono">{{ row.contractHash }}</span></span>
             </div>
             <div class="hint">最近尝试：{{ formatWhen(row.lastAttemptAt) }} · 最近成功：{{ formatWhen(row.lastSuccessAt) }}</div>
             <div v-if="row.lastError" style="color:var(--negative);margin-top:6px;font-size:13px">
@@ -51,6 +62,13 @@
         <template #default="{ row }">
           <span class="mono">{{ row.sourceKey }}</span>
           <el-tag size="small" type="info" style="margin-left:6px">{{ row.origin === 'ADMIN' ? '管理端' : '配置文件' }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="身份模式" width="130">
+        <template #default="{ row }">
+          <el-tag size="small" :type="row.identityMode === 'shared-service-account' ? 'warning' : 'info'">
+            {{ identityModeLabel(row.identityMode) }}
+          </el-tag>
         </template>
       </el-table-column>
       <el-table-column label="状态" width="110">
@@ -83,38 +101,115 @@
       </el-table-column>
     </el-table>
 
-    <el-dialog v-model="form.open" :title="form.editing ? `编辑来源 · ${form.sourceKey}` : '新增来源'" width="560px">
-      <el-form label-width="110px">
-        <el-form-item label="来源标识" required>
-          <el-input v-model="form.sourceKey" :disabled="form.editing" placeholder="如 meeting-booking" />
-        </el-form-item>
-        <el-form-item label="契约地址" required>
-          <el-input v-model="form.contractUrl" placeholder="http://host.docker.internal:8090/v3/api-docs" />
-        </el-form-item>
-        <el-form-item label="调用基地址">
-          <el-input v-model="form.baseUrl" placeholder="留空时使用契约地址推导的源站" />
-        </el-form-item>
-        <el-form-item label="鉴权策略">
-          <el-select v-model="form.authType" style="width:100%">
-            <el-option label="静态服务凭证头（static-header）" value="static-header" />
-            <el-option label="账号密码登录换 Bearer（login-bearer）" value="login-bearer" />
-          </el-select>
-          <div class="hint" style="margin-top:4px;line-height:1.5">
-            login-bearer 的登录地址、账号密码等策略配置由平台配置文件维护，管理端只选择策略类型。
-          </div>
-        </el-form-item>
-        <el-form-item label="凭证头名称">
-          <el-input v-model="form.serviceKeyName" placeholder="如 X-Service-Key" />
-        </el-form-item>
-        <el-form-item label="凭证值">
-          <el-input v-model="form.serviceKeyValue" type="password" show-password
-                    :placeholder="form.editing ? '留空表示保持原凭证不变' : '业务系统要求的服务凭证'" />
-        </el-form-item>
-        <el-form-item label="启用">
-          <el-switch v-model="form.enabled" />
-        </el-form-item>
-      </el-form>
-      <div class="hint">凭证只入不出：查询接口只显示是否已配置，不回显任何片段。</div>
+    <el-dialog v-model="form.open" :title="form.editing ? `编辑来源 · ${form.sourceKey}` : '新增来源'" width="620px" top="6vh">
+      <div style="max-height:66vh;overflow-y:auto;padding-right:4px">
+        <el-form label-width="140px">
+          <el-form-item label="来源标识" required>
+            <el-input v-model="form.sourceKey" :disabled="form.editing" placeholder="如 meeting-booking" />
+          </el-form-item>
+          <el-form-item label="契约地址" required>
+            <el-input v-model="form.contractUrl" placeholder="http://host.docker.internal:8090/v3/api-docs" />
+          </el-form-item>
+          <el-form-item label="调用基地址">
+            <el-input v-model="form.baseUrl" placeholder="留空时使用契约地址推导的源站" />
+          </el-form-item>
+
+          <el-divider content-position="left">出站用户身份</el-divider>
+          <el-form-item label="身份模式" required>
+            <el-select v-model="form.identityMode" style="width:100%" placeholder="请选择用户身份模式">
+              <el-option label="代表用户头（delegation-header）" value="delegation-header" />
+              <el-option label="共享服务账号（shared-service-account）" value="shared-service-account" />
+              <el-option label="每用户令牌（per-user-token）" value="per-user-token" />
+            </el-select>
+          </el-form-item>
+          <template v-if="form.identityMode === 'delegation-header'">
+            <el-form-item label="代表用户头名" required>
+              <el-input v-model="form.onBehalfHeaderName" placeholder="X-On-Behalf-Of-User" />
+              <div class="hint" style="margin-top:4px;line-height:1.5">
+                转发时按该来源的用户映射查出业务系统用户号，填入此请求头；查不到映射会直接拒绝调用。
+              </div>
+            </el-form-item>
+          </template>
+          <el-alert v-else-if="form.identityMode === 'shared-service-account'" type="warning" :closable="false" show-icon
+                    title="该后台不区分用户"
+                    description="所有调用都记在连接凭证自带的共享账号名下；平台不查询用户映射、不发送代表用户头，但权限闸门、人工确认与审计仍按平台用户执行。" />
+          <template v-else-if="form.identityMode === 'per-user-token'">
+            <el-alert type="info" :closable="false" show-icon
+                      title="每用户令牌模式"
+                      description="不使用来源连接凭证，改为每个用户绑定自己的业务系统令牌。用户在飞书发送 /bind 获取一次性绑定链接并自行粘贴令牌；平台不得查看原文，也不得代录。业务调用返回 401 会将令牌标记失效并提示重新绑定，403 不标记失效。" />
+            <el-form-item label="令牌请求头名" required>
+              <el-input v-model="form.userTokenHeaderName" placeholder="Authorization" />
+            </el-form-item>
+            <el-form-item label="令牌前缀">
+              <el-input v-model="form.userTokenPrefix" placeholder="Bearer " />
+              <div class="hint" style="margin-top:4px;line-height:1.5">
+                请求头值 = 前缀 + 令牌。默认 <span class="mono">Bearer </span>（注意末尾空格）；留空表示直接发送原始令牌。
+              </div>
+            </el-form-item>
+            <el-form-item label="令牌校验地址" required>
+              <el-input v-model="form.userTokenVerifyUrl" placeholder="http://backend.local/api/me" />
+              <div class="hint" style="margin-top:4px;line-height:1.5">用户绑定时平台用其令牌 GET 此地址：2xx 视为有效，并从此响应读取后台用户名。</div>
+            </el-form-item>
+            <el-form-item label="用户名 JSON 位置" required>
+              <el-input v-model="form.userTokenUsernameJsonPath" placeholder="如 data.username" />
+            </el-form-item>
+            <el-divider content-position="left">OAuth 授权登录（可选）</el-divider>
+            <el-alert type="info" :closable="false" show-icon
+                      title="配置后绑定页除粘贴个人令牌外，还可跳转业务系统 OAuth2 授权页"
+                      description="填写授权地址、令牌地址、Client ID 与 Client Secret 后启用 OAuth 授权码流程；全部留空表示仅支持粘贴个人令牌。Client Secret 加密保存、只写不回显，编辑时留空保持不变。" />
+            <el-form-item label="OAuth 授权地址">
+              <el-input v-model="form.oauthAuthorizeUrl" placeholder="https://backend.local/oauth/authorize" />
+            </el-form-item>
+            <el-form-item label="OAuth 令牌地址">
+              <el-input v-model="form.oauthTokenUrl" placeholder="https://backend.local/oauth/token" />
+            </el-form-item>
+            <el-form-item label="OAuth Client ID">
+              <el-input v-model="form.oauthClientId" placeholder="client-id" />
+            </el-form-item>
+            <el-form-item label="OAuth Client Secret">
+              <el-input v-model="form.oauthClientSecret" type="password" show-password autocomplete="new-password"
+                        :placeholder="form.oauthClientSecretConfigured ? '已配置（不回显）；留空保持不变' : 'OAuth 客户端密钥'" />
+              <div class="hint" style="margin-top:4px;line-height:1.5">
+                <span v-if="form.oauthClientSecretConfigured">当前已配置客户端密钥（不回显）；输入新值将替换，留空保持不变。</span>
+                <span v-else>客户端密钥提交后加密入库，查询接口不回显。</span>
+              </div>
+            </el-form-item>
+            <el-form-item label="OAuth Scope">
+              <el-input v-model="form.oauthScope" placeholder="可选，如 openid profile" />
+            </el-form-item>
+          </template>
+
+          <template v-if="form.identityMode !== 'per-user-token'">
+            <el-divider content-position="left">连接凭证（调用业务系统）</el-divider>
+            <CredentialFields :credential="form.invokeCred" :editing="form.editing"
+                              :configured="form.invokeCredentialConfigured && form.originalInvokeStrategy === form.invokeCred.strategy"
+                              label="连接凭证" />
+          </template>
+
+          <el-divider content-position="left">契约拉取认证</el-divider>
+          <el-form-item label="拉取认证方式" required>
+            <el-select v-model="form.contractFetchMode" style="width:100%">
+              <el-option label="匿名拉取（none）" value="none" />
+              <el-option label="复用连接凭证（reuse）" value="reuse" :disabled="form.identityMode === 'per-user-token'" />
+              <el-option label="单独配置拉取凭证（dedicated）" value="dedicated" />
+            </el-select>
+            <div v-if="form.identityMode === 'per-user-token'" class="hint" style="margin-top:4px;line-height:1.5">
+              每用户令牌模式没有来源连接凭证，契约拉取认证只能是匿名拉取或单独配置拉取凭证。
+            </div>
+          </el-form-item>
+          <template v-if="form.contractFetchMode === 'dedicated'">
+            <CredentialFields :credential="form.fetchCred"
+                              :editing="form.editing && form.originalFetchMode === 'dedicated'"
+                              :configured="form.fetchCredentialConfigured && form.originalFetchStrategy === form.fetchCred.strategy"
+                              label="契约拉取凭证" />
+          </template>
+
+          <el-form-item label="启用" style="margin-top:14px">
+            <el-switch v-model="form.enabled" />
+          </el-form-item>
+        </el-form>
+        <div class="hint">凭证只入不出：查询接口只显示是否已配置与公开配置，不回显任何敏感值。来源凭证更新后无需重新对账即可生效。</div>
+      </div>
       <template #footer>
         <el-button @click="form.open = false">取消</el-button>
         <el-button type="primary" :loading="form.submitting" @click="submitForm">保存并立即对账</el-button>
@@ -143,9 +238,27 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { request, formatWhen } from '../api/http'
+import CredentialFields from '../components/CredentialFields.vue'
+
+const DEFAULT_ON_BEHALF_HEADER = 'X-On-Behalf-Of-User'
+const DEFAULT_USER_TOKEN_HEADER = 'Authorization'
+const DEFAULT_USER_TOKEN_PREFIX = 'Bearer '
+
+function emptyCredential() {
+  return {
+    strategy: '',
+    headerName: '', headerValue: '',
+    loginUrl: '', contentType: 'application/json',
+    usernameField: 'username', passwordField: 'password',
+    username: '', password: '',
+    tokenJsonPath: 'data.accessToken', tokenPrefix: 'Bearer ',
+    tokenTtlSeconds: '3600', refreshAheadSeconds: '60',
+    refreshUrl: '', refreshTokenField: 'refreshToken', refreshTokenJsonPath: ''
+  }
+}
 
 const sources = ref([])
 const keyword = ref('')
@@ -154,10 +267,24 @@ const loadError = ref('')
 const syncingAll = ref(false)
 const form = reactive({
   open: false, editing: false, sourceKey: '', contractUrl: '', baseUrl: '',
-  authType: 'static-header',
-  serviceKeyName: '', serviceKeyValue: '', enabled: true, submitting: false
+  identityMode: '', onBehalfHeaderName: DEFAULT_ON_BEHALF_HEADER,
+  userTokenHeaderName: DEFAULT_USER_TOKEN_HEADER, userTokenPrefix: DEFAULT_USER_TOKEN_PREFIX,
+  userTokenVerifyUrl: '', userTokenUsernameJsonPath: '',
+  oauthAuthorizeUrl: '', oauthTokenUrl: '', oauthClientId: '', oauthClientSecret: '',
+  oauthScope: '', oauthClientSecretConfigured: false,
+  invokeCred: emptyCredential(), invokeCredentialConfigured: false, originalInvokeStrategy: '',
+  contractFetchMode: 'none',
+  fetchCred: emptyCredential(), fetchCredentialConfigured: false,
+  originalFetchMode: 'none', originalFetchStrategy: '',
+  enabled: true, submitting: false
 })
 const result = reactive({ open: false, reports: [] })
+
+watch(() => form.identityMode, mode => {
+  if (mode === 'per-user-token' && form.contractFetchMode === 'reuse') {
+    form.contractFetchMode = 'none'
+  }
+})
 
 const filtered = computed(() => {
   const k = keyword.value.trim().toLowerCase()
@@ -188,9 +315,39 @@ function statusLabel(status) {
   }
 }
 
-function authTypeLabel(type) {
-  if (type === 'login-bearer') return '登录换 Bearer（login-bearer）'
-  return '静态凭证头（static-header）'
+function identityModeLabel(mode) {
+  if (mode === 'delegation-header') return '代表用户头'
+  if (mode === 'shared-service-account') return '共享服务账号'
+  if (mode === 'per-user-token') return '每用户令牌'
+  return mode || '—'
+}
+
+function fetchModeLabel(mode) {
+  if (mode === 'reuse') return '复用连接凭证（reuse）'
+  if (mode === 'dedicated') return '单独配置拉取凭证（dedicated）'
+  return '匿名拉取（none）'
+}
+
+function strategyLabel(strategy) {
+  if (strategy === 'static-header') return '静态凭证头'
+  if (strategy === 'form-login-token') return '表单登录换令牌'
+  if (strategy === 'none') return '无认证'
+  return strategy
+}
+
+function credentialSummary(strategy, publicConfig, configured) {
+  if (!strategy) return '不可用，请重新录入'
+  if (strategy === 'none') return '无认证（none）'
+  if (strategy === 'static-header') {
+    return `静态凭证头（头名 ${publicConfig?.headerName || '未配置'}，凭证值${configured ? '已配置' : '未配置'}）`
+  }
+  if (strategy === 'form-login-token') {
+    const loginUrl = publicConfig?.loginUrl || '未配置'
+    const account = publicConfig?.username || '未配置'
+    const refresh = publicConfig?.refreshUrl ? '配置了刷新接口' : '刷新时重新登录'
+    return `表单登录换令牌（登录 ${loginUrl}，账号 ${account}，${refresh}，密码${configured ? '已配置' : '未配置'}）`
+  }
+  return strategyLabel(strategy)
 }
 
 function formatBreaking(item) {
@@ -240,17 +397,136 @@ async function syncOne(row) {
   }
 }
 
+function fillCredential(cred, strategy, publicConfig) {
+  const next = emptyCredential()
+  next.strategy = strategy || ''
+  if (strategy === 'static-header') {
+    next.headerName = publicConfig?.headerName || ''
+  } else if (strategy === 'form-login-token') {
+    next.loginUrl = publicConfig?.loginUrl || ''
+    next.contentType = publicConfig?.contentType || 'application/json'
+    next.usernameField = publicConfig?.usernameField || 'username'
+    next.passwordField = publicConfig?.passwordField || 'password'
+    next.username = publicConfig?.username || ''
+    next.tokenJsonPath = publicConfig?.tokenJsonPath || 'data.accessToken'
+    next.tokenPrefix = publicConfig?.tokenPrefix != null ? publicConfig.tokenPrefix : 'Bearer '
+    next.tokenTtlSeconds = publicConfig?.tokenTtlSeconds != null ? String(publicConfig.tokenTtlSeconds) : '3600'
+    next.refreshAheadSeconds = publicConfig?.refreshAheadSeconds != null ? String(publicConfig.refreshAheadSeconds) : '60'
+    next.refreshUrl = publicConfig?.refreshUrl || ''
+    next.refreshTokenField = publicConfig?.refreshTokenField || 'refreshToken'
+    next.refreshTokenJsonPath = publicConfig?.refreshTokenJsonPath || ''
+  }
+  Object.assign(cred, next)
+}
+
 function openForm(row) {
   form.editing = !!row
   form.sourceKey = row?.sourceKey || ''
   form.contractUrl = row?.contractUrl || ''
   form.baseUrl = row?.baseUrl || ''
-  form.authType = row?.authType || 'static-header'
-  form.serviceKeyName = ''
-  form.serviceKeyValue = ''
+  form.identityMode = row ? (row.identityMode || '') : ''
+  form.onBehalfHeaderName = row?.onBehalfHeaderName || DEFAULT_ON_BEHALF_HEADER
+  form.userTokenHeaderName = row?.userTokenHeaderName || DEFAULT_USER_TOKEN_HEADER
+  form.userTokenPrefix = row?.userTokenPrefix != null ? row.userTokenPrefix : DEFAULT_USER_TOKEN_PREFIX
+  form.userTokenVerifyUrl = row?.userTokenVerifyUrl || ''
+  form.userTokenUsernameJsonPath = row?.userTokenUsernameJsonPath || ''
+  form.oauthAuthorizeUrl = row?.userTokenOAuth?.authorizeUrl || ''
+  form.oauthTokenUrl = row?.userTokenOAuth?.tokenUrl || ''
+  form.oauthClientId = row?.userTokenOAuth?.clientId || ''
+  form.oauthScope = row?.userTokenOAuth?.scope || ''
+  form.oauthClientSecret = ''
+  form.oauthClientSecretConfigured = !!row?.userTokenOAuth?.clientSecretConfigured
+
+  fillCredential(form.invokeCred, row?.invokeStrategyType, row?.invokePublicConfig)
+  form.invokeCredentialConfigured = !!row?.invokeCredentialConfigured
+  form.originalInvokeStrategy = row?.invokeStrategyType || ''
+
+  form.contractFetchMode = row?.contractFetchMode || 'none'
+  fillCredential(form.fetchCred, row?.contractFetchStrategyType, row?.contractFetchPublicConfig)
+  form.fetchCredentialConfigured = !!row?.contractFetchCredentialConfigured
+  form.originalFetchMode = row?.contractFetchMode || 'none'
+  form.originalFetchStrategy = row?.contractFetchStrategyType || ''
+
   form.enabled = row ? !!row.enabled : true
+  form.submitting = false
   form.open = true
-  // 编辑时凭证不回显；名称也不在 SourceView 中，保持为空即可，仅在新填时更新
+}
+
+/**
+ * 组装单个凭证的提交载荷。编辑时同策略可留空敏感值（secretConfig:null，后端保留旧密文）；
+ * 切换策略必须重新提供敏感值；切到 none 会清空旧凭证。
+ */
+function buildCredential(cred, { originalStrategy, existingConfigured, isEdit, label }) {
+  if (!cred.strategy) return { error: `请选择${label}的认证策略` }
+  if (cred.strategy === 'none') {
+    if (isEdit && originalStrategy === 'none') return { payload: undefined }
+    return { payload: { strategyType: 'none', publicConfig: {}, secretConfig: {} } }
+  }
+  const canKeepSecret = isEdit && originalStrategy === cred.strategy && existingConfigured
+  if (cred.strategy === 'static-header') {
+    const name = (cred.headerName || '').trim()
+    if (!name) return { error: `${label}的凭证头名称不能为空` }
+    const value = cred.headerValue || ''
+    if (!value && !canKeepSecret) return { error: `${label}的凭证值不能为空` }
+    return {
+      payload: {
+        strategyType: 'static-header',
+        publicConfig: { headerName: name },
+        secretConfig: value ? { headerValue: value } : null
+      }
+    }
+  }
+  if (cred.strategy === 'form-login-token') {
+    const loginUrl = (cred.loginUrl || '').trim()
+    if (!loginUrl) return { error: `${label}的登录地址不能为空` }
+    if (!/^https?:\/\//i.test(loginUrl)) return { error: `${label}的登录地址需以 http:// 或 https:// 开头` }
+    const username = (cred.username || '').trim()
+    if (!username) return { error: `${label}的用户名不能为空` }
+    const tokenJsonPath = (cred.tokenJsonPath || '').trim()
+    if (!tokenJsonPath) return { error: `${label}的令牌 JSON 位置不能为空` }
+    const ttl = Number(cred.tokenTtlSeconds)
+    if (!Number.isInteger(ttl) || ttl <= 0 || ttl > 31536000) {
+      return { error: `${label}的过期时间必须是 1–31536000 的整数秒` }
+    }
+    const ahead = Number(cred.refreshAheadSeconds)
+    if (!Number.isInteger(ahead) || ahead < 0 || ahead >= ttl) {
+      return { error: `${label}的提前刷新秒数必须是不小于 0 且小于过期时间的整数` }
+    }
+    const refreshUrl = (cred.refreshUrl || '').trim()
+    const refreshTokenJsonPath = (cred.refreshTokenJsonPath || '').trim()
+    if (refreshUrl && !/^https?:\/\//i.test(refreshUrl)) {
+      return { error: `${label}的刷新接口需以 http:// 或 https:// 开头` }
+    }
+    if (refreshUrl && !refreshTokenJsonPath) {
+      return { error: `${label}配置刷新接口时必须填写刷新令牌 JSON 位置` }
+    }
+    const password = cred.password || ''
+    if (!password && !canKeepSecret) return { error: `${label}的密码不能为空` }
+    const publicConfig = {
+      loginUrl,
+      contentType: cred.contentType || 'application/json',
+      usernameField: (cred.usernameField || '').trim() || 'username',
+      passwordField: (cred.passwordField || '').trim() || 'password',
+      username,
+      tokenJsonPath,
+      tokenTtlSeconds: String(ttl),
+      refreshAheadSeconds: String(ahead),
+      tokenPrefix: cred.tokenPrefix == null ? 'Bearer ' : cred.tokenPrefix
+    }
+    if (refreshUrl) {
+      publicConfig.refreshUrl = refreshUrl
+      publicConfig.refreshTokenField = (cred.refreshTokenField || '').trim() || 'refreshToken'
+      publicConfig.refreshTokenJsonPath = refreshTokenJsonPath
+    }
+    return {
+      payload: {
+        strategyType: 'form-login-token',
+        publicConfig,
+        secretConfig: password ? { password } : null
+      }
+    }
+  }
+  return { error: `不支持的认证策略：${cred.strategy}` }
 }
 
 async function submitForm() {
@@ -258,13 +534,102 @@ async function submitForm() {
   if (!form.sourceKey.trim() || !contractUrl) {
     return ElMessage.warning('请填写来源标识与契约地址')
   }
+  if (!form.identityMode) {
+    return ElMessage.warning('请选择用户身份模式')
+  }
+  if (form.identityMode === 'delegation-header' && !form.onBehalfHeaderName.trim()) {
+    return ElMessage.warning('请填写代表用户头名')
+  }
+  const perUserToken = form.identityMode === 'per-user-token'
+  if (perUserToken && form.contractFetchMode === 'reuse') {
+    return ElMessage.warning('每用户令牌模式的契约拉取认证只能是匿名拉取或单独配置拉取凭证')
+  }
+
+  let userTokenPayload = null
+  let oauthPayload = null
+  let invokePayload = null
+  if (perUserToken) {
+    const headerName = form.userTokenHeaderName.trim()
+    if (!headerName) return ElMessage.warning('请填写令牌请求头名')
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(headerName)) {
+      return ElMessage.warning('令牌请求头名只允许字母、数字和连字符，最长 64')
+    }
+    const verifyUrl = form.userTokenVerifyUrl.trim()
+    if (!verifyUrl) return ElMessage.warning('请填写令牌校验地址')
+    if (!/^https?:\/\//i.test(verifyUrl)) {
+      return ElMessage.warning('令牌校验地址需以 http:// 或 https:// 开头')
+    }
+    const usernamePath = form.userTokenUsernameJsonPath.trim()
+    if (!usernamePath) return ElMessage.warning('请填写用户名 JSON 位置')
+    if (form.userTokenPrefix.length > 64) return ElMessage.warning('令牌前缀最长 64 字符')
+    userTokenPayload = {
+      userTokenHeaderName: headerName,
+      userTokenPrefix: form.userTokenPrefix,
+      userTokenVerifyUrl: verifyUrl,
+      userTokenUsernameJsonPath: usernamePath
+    }
+    const oauthAuthorizeUrl = form.oauthAuthorizeUrl.trim()
+    const oauthTokenUrl = form.oauthTokenUrl.trim()
+    const oauthClientId = form.oauthClientId.trim()
+    const oauthScope = form.oauthScope.trim()
+    const oauthClientSecret = form.oauthClientSecret || ''
+    const oauthAllBlank = !oauthAuthorizeUrl && !oauthTokenUrl && !oauthClientId
+      && !oauthClientSecret && !oauthScope
+    if (!oauthAllBlank) {
+      if (!oauthAuthorizeUrl) return ElMessage.warning('请填写 OAuth 授权地址，或清空全部 OAuth 字段以关闭')
+      if (!/^https?:\/\//i.test(oauthAuthorizeUrl)) {
+        return ElMessage.warning('OAuth 授权地址需以 http:// 或 https:// 开头')
+      }
+      if (!oauthTokenUrl) return ElMessage.warning('请填写 OAuth 令牌地址')
+      if (!/^https?:\/\//i.test(oauthTokenUrl)) {
+        return ElMessage.warning('OAuth 令牌地址需以 http:// 或 https:// 开头')
+      }
+      if (!oauthClientId) return ElMessage.warning('请填写 OAuth Client ID')
+      if (!oauthClientSecret && !form.oauthClientSecretConfigured) {
+        return ElMessage.warning('请填写 OAuth Client Secret')
+      }
+    }
+    oauthPayload = {
+      authorizeUrl: oauthAuthorizeUrl,
+      tokenUrl: oauthTokenUrl,
+      clientId: oauthClientId,
+      clientSecret: oauthClientSecret,
+      scope: oauthScope
+    }
+  } else {
+    const invoke = buildCredential(form.invokeCred, {
+      originalStrategy: form.originalInvokeStrategy,
+      existingConfigured: form.invokeCredentialConfigured,
+      isEdit: form.editing,
+      label: '连接凭证'
+    })
+    if (invoke.error) return ElMessage.warning(invoke.error)
+    invokePayload = invoke.payload === undefined ? null : invoke.payload
+  }
+
+  let fetchPayload = null
+  if (form.contractFetchMode === 'dedicated') {
+    const fetch = buildCredential(form.fetchCred, {
+      originalStrategy: form.originalFetchMode === 'dedicated' ? form.originalFetchStrategy : '',
+      existingConfigured: form.fetchCredentialConfigured,
+      isEdit: form.editing && form.originalFetchMode === 'dedicated',
+      label: '契约拉取凭证'
+    })
+    if (fetch.error) return ElMessage.warning(fetch.error)
+    fetchPayload = fetch.payload === undefined ? null : fetch.payload
+  }
+
   const payload = {
     contractUrl,
     baseUrl: form.baseUrl.trim() || null,
-    authType: form.authType,
-    serviceKeyName: form.serviceKeyName.trim() || null,
-    serviceKeyValue: form.serviceKeyValue || null,
-    enabled: form.enabled
+    identityMode: form.identityMode,
+    onBehalfHeaderName: form.identityMode === 'delegation-header' ? form.onBehalfHeaderName.trim() : null,
+    contractFetchMode: form.contractFetchMode,
+    invokeCredential: invokePayload,
+    contractFetchCredential: fetchPayload,
+    enabled: form.enabled,
+    oauthClient: oauthPayload,
+    ...(userTokenPayload || {})
   }
   form.submitting = true
   try {

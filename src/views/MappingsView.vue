@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h1>业务系统映射</h1>
-        <div class="sub">平台用户 → 业务系统用户号（出站映射）。工具转发时用它填 X-On-Behalf-Of-User；查不到映射会直接拒绝调用，不会退回平台 uid。</div>
+        <div class="sub">平台用户 → 业务系统用户号（出站映射）。仅「代表用户头（delegation-header）」身份模式的来源使用，工具转发时用它填代表用户头（默认 X-On-Behalf-Of-User）；共享服务账号来源不查映射、不发送代表用户头。查不到映射会直接拒绝调用，不会退回平台 uid。</div>
       </div>
       <div>
         <el-button @click="load">刷新</el-button>
