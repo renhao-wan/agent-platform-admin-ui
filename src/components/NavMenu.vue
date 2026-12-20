@@ -32,6 +32,7 @@ import { useRoute } from 'vue-router'
 import {
   ChatDotRound,
   Connection,
+  Cpu,
   Key,
   Lock,
   Monitor,
@@ -64,7 +65,8 @@ const allGroups = [
       { to: '/mappings', label: '业务系统映射', icon: Share, perm: 'admin:console' },
       { to: '/identities', label: '入站身份绑定', icon: Key, perm: 'admin:console' },
       { to: '/clients', label: '调用方', icon: Monitor, perm: 'admin:console' },
-      { to: '/knowledge', label: '知识检索', icon: Search, perm: 'admin:knowledge' }
+      { to: '/knowledge', label: '知识检索', icon: Search, perm: 'admin:knowledge' },
+      { to: '/models', label: '模型配置', icon: Cpu, perm: 'admin:console' }
     ]
   },
   {

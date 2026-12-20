@@ -10,6 +10,7 @@ import IdentitiesView from './views/IdentitiesView.vue'
 import ClientsView from './views/ClientsView.vue'
 import SourcesView from './views/SourcesView.vue'
 import ToolsView from './views/ToolsView.vue'
+import ModelsView from './views/ModelsView.vue'
 import KnowledgeView from './views/KnowledgeView.vue'
 
 const routes = [
@@ -27,7 +28,8 @@ const routes = [
       { path: 'clients', component: ClientsView, meta: { title: '调用方', perm: 'admin:console' } },
       { path: 'sources', component: SourcesView, meta: { title: '契约来源', perm: 'admin:source' } },
       { path: 'tools', component: ToolsView, meta: { title: '工具目录', perm: 'admin:tool' } },
-      { path: 'knowledge', component: KnowledgeView, meta: { title: '知识检索', perm: 'admin:knowledge' } }
+      { path: 'knowledge', component: KnowledgeView, meta: { title: '知识检索', perm: 'admin:knowledge' } },
+      { path: 'models', component: ModelsView, meta: { title: '模型配置', perm: 'admin:console' } }
     ]
   },
   { path: '/:pathMatch(.*)*', redirect: '/chat' }
