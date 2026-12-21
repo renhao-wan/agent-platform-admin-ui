@@ -76,7 +76,7 @@
         <el-form-item label="平台用户" required>
           <el-select v-model="bind.userId" filterable placeholder="选择平台用户" style="width:100%">
             <el-option v-for="u in users" :key="u.id"
-                       :label="`#${u.id} ${u.username}（${roleLabel(u.role)}${u.enabled ? '' : '，已停用'}）`" :value="u.id" />
+                       :label="`#${u.id} ${u.username}（${roleLabel(u)}${u.enabled ? '' : '，已停用'}）`" :value="u.id" />
           </el-select>
         </el-form-item>
       </el-form>
@@ -123,10 +123,9 @@ const {
 )
 const bind = reactive({ open: false, provider: 'feishu', externalUserId: '', userId: null, submitting: false })
 
-const ROLE_LABELS = { ADMIN: '管理员', STAFF: '员工' }
-
-function roleLabel(role) {
-  return ROLE_LABELS[role] || role || '—'
+function roleLabel(user) {
+  const names = (user.roleNames && user.roleNames.length ? user.roleNames : (user.roles || []))
+  return names.length ? names.join('、') : '—'
 }
 
 function providerLabel(provider) {

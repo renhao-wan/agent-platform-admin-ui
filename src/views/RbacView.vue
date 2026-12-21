@@ -3,82 +3,152 @@
     <div class="page-head">
       <div>
         <h1>角色权限</h1>
-        <div class="sub">平台内置权限码与业务契约声明的权限码汇总在这里；按角色勾选后保存，下一个请求生效。</div>
+        <div class="sub">角色与权限按目录分组展示；保存后下一个请求生效。权限码支持 * 与前缀通配（如 booking:*）。</div>
       </div>
-      <el-button @click="load">刷新</el-button>
+      <div>
+        <el-button @click="load">刷新</el-button>
+        <el-button v-if="activeTab === 'roles'" type="primary" @click="openCreateRole">新建角色</el-button>
+      </div>
     </div>
 
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
-    <el-alert v-if="!loadError" type="info" :closable="false" style="margin-bottom:12px"
-              title="「*」表示该角色拥有全部权限；自定义权限可手动追加到下方输入框。" />
 
-    <div v-loading="loading" class="role-grid">
-      <div v-for="role in roles" :key="role.code" class="role-card">
-        <div class="role-head">
-          <div>
-            <b class="role-name">{{ role.name }}</b>
-            <span class="role-code mono" style="margin-left:6px">{{ role.code }}</span>
-            <el-tag v-if="role.builtin" size="small" type="info" style="margin-left:6px">内置</el-tag>
+    <el-tabs v-model="activeTab">
+      <el-tab-pane label="角色与权限" name="roles">
+        <div v-loading="loading" class="role-grid">
+          <div v-for="role in roles" :key="role.code" class="role-card">
+            <div class="role-head">
+              <div>
+                <b class="role-name">{{ role.name }}</b>
+                <span class="role-code mono" style="margin-left:6px">{{ role.code }}</span>
+                <el-tag v-if="role.builtin" size="small" type="info" style="margin-left:6px">内置</el-tag>
+                <span class="hint" style="margin-left:8px">{{ role.userCount }} 位用户</span>
+              </div>
+              <div>
+                <el-button v-if="!role.builtin" size="small" @click="openEditRole(role)">编辑</el-button>
+                <el-button v-if="!role.builtin" size="small" type="danger" plain @click="removeRole(role)">删除</el-button>
+                <el-button type="primary" size="small" :loading="saving[role.code]"
+                           :disabled="!dirty(role)" @click="save(role.code)">保存</el-button>
+              </div>
+            </div>
+            <div v-if="role.description" class="hint" style="margin-bottom:10px">{{ role.description }}</div>
+
+            <div v-for="group in catalogGroups" :key="group.key" class="perm-group-wrap">
+              <div class="perm-group-title">
+                {{ group.title }}
+                <el-tag v-if="group.key === 'stale'" size="small" type="warning" effect="plain">已失效</el-tag>
+              </div>
+              <el-checkbox-group v-model="draft[role.code]" class="perm-group">
+                <el-checkbox v-for="item in group.permissions" :key="item.code" :value="item.code">
+                  <span class="mono">{{ item.code }}</span>
+                  <span v-if="item.name" class="hint" style="margin-left:4px">（{{ item.name }}）</span>
+                  <span v-if="item.referencedByTools" class="hint" style="margin-left:4px">
+                    · {{ item.referencedByTools }} 个工具引用
+                  </span>
+                </el-checkbox>
+              </el-checkbox-group>
+            </div>
+
+            <div class="add-row">
+              <el-input v-model="custom[role.code]" size="small" placeholder="追加自定义权限码，如 booking:list"
+                        @keyup.enter="addCustom(role.code)" />
+              <el-button size="small" @click="addCustom(role.code)">追加</el-button>
+            </div>
+            <div v-if="extraCodes(role.code).length" class="hint" style="margin-top:8px">
+              目录外权限：{{ extraCodes(role.code).join('、') }}
+            </div>
           </div>
-          <el-button type="primary" size="small" :loading="saving[role.code]"
-                     :disabled="!dirty(role)" @click="save(role.code)">保存</el-button>
         </div>
-        <div v-if="role.description" class="hint" style="margin-bottom:10px">{{ role.description }}</div>
+      </el-tab-pane>
 
-        <el-checkbox-group v-model="draft[role.code]" class="perm-group">
-          <el-checkbox v-for="p in allPermissions" :key="p" :value="p">
-            <span class="mono">{{ p }}</span>
-            <span v-if="PERM_DESC[p]" class="hint" style="margin-left:4px">（{{ PERM_DESC[p] }}）</span>
-          </el-checkbox>
-        </el-checkbox-group>
+      <el-tab-pane v-if="hasPerm('admin:audit')" label="审计日志" name="audit">
+        <div class="toolbar">
+          <span class="hint">共 {{ auditTotal }} 条变更记录</span>
+        </div>
+        <el-table v-loading="auditLoading" :data="auditRows" empty-text="暂无审计记录">
+          <el-table-column label="时间" width="170">
+            <template #default="{ row }">{{ formatWhen(row.createdAt) }}</template>
+          </el-table-column>
+          <el-table-column prop="actorUsername" label="操作人" width="120" />
+          <el-table-column prop="action" label="动作" width="190">
+            <template #default="{ row }"><span class="mono">{{ row.action }}</span></template>
+          </el-table-column>
+          <el-table-column prop="summary" label="摘要" min-width="240" />
+          <el-table-column prop="detail" label="详情" min-width="200" show-overflow-tooltip />
+        </el-table>
+        <div class="table-foot">
+          <el-pagination
+            v-if="auditTotal > 0"
+            :current-page="auditPage"
+            :page-size="auditSize"
+            :page-sizes="[10, 20, 50]"
+            :total="auditTotal"
+            layout="total, sizes, prev, pager, next"
+            @current-change="p => { auditPage = p; loadAudit() }"
+            @size-change="s => { auditSize = s; auditPage = 1; loadAudit() }"
+          />
+        </div>
+      </el-tab-pane>
+    </el-tabs>
 
-        <div class="add-row">
-          <el-input v-model="custom[role.code]" size="small" placeholder="追加自定义权限码，如 booking:list"
-                    @keyup.enter="addCustom(role.code)" />
-          <el-button size="small" @click="addCustom(role.code)">追加</el-button>
-        </div>
-        <div v-if="draft[role.code]?.some(p => !allPermissions.includes(p))" class="hint" style="margin-top:8px">
-          已包含集合外权限：{{ draft[role.code].filter(p => !allPermissions.includes(p)).join('、') }}
-        </div>
-      </div>
-    </div>
+    <el-dialog v-model="roleDialog.open" :title="roleDialog.editing ? '编辑角色' : '新建角色'" width="460px">
+      <el-form label-width="84px">
+        <el-form-item label="角色编码" required>
+          <el-input v-model="roleDialog.code" :disabled="roleDialog.editing"
+                    placeholder="2-32 位字母/数字/下划线/连字符，字母开头" />
+        </el-form-item>
+        <el-form-item label="角色名称" required>
+          <el-input v-model="roleDialog.name" placeholder="例如：报销审核员" />
+        </el-form-item>
+        <el-form-item label="描述">
+          <el-input v-model="roleDialog.description" type="textarea" :rows="2" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="roleDialog.open = false">取消</el-button>
+        <el-button type="primary" :loading="roleDialog.submitting" @click="submitRoleDialog">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
-import { request } from '../api/http'
-
-const PERM_DESC = {
-  '*': '全部权限',
-  'admin:console': '用户/映射/身份/调用方管理',
-  'admin:rbac': '角色权限配置',
-  'admin:source': '契约来源管理',
-  'admin:tool': '工具启停'
-}
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { request, formatWhen } from '../api/http'
+import { hasPerm } from '../stores/auth'
 
 const roles = ref([])
-const knownPermissions = ref([])
+const catalogGroups = ref([])
 const loading = ref(false)
 const loadError = ref('')
 const draft = reactive({})
 const original = reactive({})
 const saving = reactive({})
 const custom = reactive({})
+const activeTab = ref('roles')
 
-const allPermissions = computed(() => {
-  const set = new Set([...knownPermissions.value])
-  for (const list of Object.values(draft)) {
-    for (const p of list || []) set.add(p)
-  }
-  return Array.from(set).sort()
-})
+const auditRows = ref([])
+const auditTotal = ref(0)
+const auditPage = ref(1)
+const auditSize = ref(20)
+const auditLoading = ref(false)
 
-function dirty(code) {
+const roleDialog = reactive({ open: false, editing: false, code: '', name: '', description: '', submitting: false })
+
+const knownCodes = computed(() => new Set(
+  catalogGroups.value.flatMap(g => g.permissions.map(p => p.code))
+))
+
+function dirty(roleOrCode) {
+  const code = typeof roleOrCode === 'string' ? roleOrCode : roleOrCode?.code
   const a = [...(draft[code] || [])].sort().join('|')
   const b = [...(original[code] || [])].sort().join('|')
   return a !== b
+}
+
+function extraCodes(code) {
+  return (draft[code] || []).filter(p => !knownCodes.value.has(p))
 }
 
 function addCustom(code) {
@@ -93,12 +163,12 @@ async function load() {
   loading.value = true
   loadError.value = ''
   try {
-    const [roleList, permList] = await Promise.all([
+    const [roleList, catalog] = await Promise.all([
       request('/admin/rbac/roles'),
       request('/admin/rbac/permissions')
     ])
     roles.value = roleList || []
-    knownPermissions.value = permList || []
+    catalogGroups.value = catalog?.groups || []
     for (const role of roles.value) {
       const perms = Array.isArray(role.permissions) ? [...role.permissions] : []
       draft[role.code] = perms
@@ -112,6 +182,19 @@ async function load() {
   }
 }
 
+async function loadAudit() {
+  auditLoading.value = true
+  try {
+    const data = await request(`/admin/rbac/audit?page=${auditPage.value}&size=${auditSize.value}`)
+    auditRows.value = data?.items || []
+    auditTotal.value = data?.total || 0
+  } catch (e) {
+    ElMessage.error(e.message || '加载审计日志失败')
+  } finally {
+    auditLoading.value = false
+  }
+}
+
 async function save(code) {
   saving[code] = true
   try {
@@ -121,6 +204,7 @@ async function save(code) {
     })
     original[code] = [...(draft[code] || [])]
     ElMessage.success('权限已保存')
+    await load()
   } catch (e) {
     ElMessage.error(e.message || '保存失败')
   } finally {
@@ -128,5 +212,78 @@ async function save(code) {
   }
 }
 
-onMounted(load)
+function openCreateRole() {
+  roleDialog.editing = false
+  roleDialog.code = ''
+  roleDialog.name = ''
+  roleDialog.description = ''
+  roleDialog.open = true
+}
+
+function openEditRole(role) {
+  roleDialog.editing = true
+  roleDialog.code = role.code
+  roleDialog.name = role.name
+  roleDialog.description = role.description || ''
+  roleDialog.open = true
+}
+
+async function submitRoleDialog() {
+  roleDialog.submitting = true
+  try {
+    if (roleDialog.editing) {
+      await request(`/admin/rbac/roles/${encodeURIComponent(roleDialog.code)}`, {
+        method: 'PUT',
+        body: { name: roleDialog.name.trim(), description: roleDialog.description }
+      })
+      ElMessage.success('角色已更新')
+    } else {
+      await request('/admin/rbac/roles', {
+        method: 'POST',
+        body: { code: roleDialog.code.trim(), name: roleDialog.name.trim(), description: roleDialog.description }
+      })
+      ElMessage.success('角色已创建')
+    }
+    roleDialog.open = false
+    await load()
+  } catch (e) {
+    ElMessage.error(e.message || '保存角色失败')
+  } finally {
+    roleDialog.submitting = false
+  }
+}
+
+async function removeRole(role) {
+  try {
+    await ElMessageBox.confirm(`确认删除角色「${role.name}」？该角色未被任何用户使用时才可删除。`, '删除角色', {
+      type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消'
+    })
+  } catch (_) {
+    return
+  }
+  try {
+    await request(`/admin/rbac/roles/${encodeURIComponent(role.code)}`, { method: 'DELETE' })
+    ElMessage.success('角色已删除')
+    await load()
+  } catch (e) {
+    ElMessage.error(e.message || '删除角色失败')
+  }
+}
+
+onMounted(async () => {
+  await load()
+  if (hasPerm('admin:audit')) await loadAudit()
+})
 </script>
+
+<style scoped>
+.perm-group-wrap {
+  margin-bottom: 10px;
+}
+
+.perm-group-title {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin-bottom: 4px;
+}
+</style>

@@ -31,9 +31,10 @@
               :empty-text="hasFilters ? '没有匹配的用户，试试清除搜索或筛选条件' : '暂无用户'">
       <el-table-column v-if="visible.id" prop="id" label="ID" width="80" align="right" />
       <el-table-column v-if="visible.username" prop="username" label="用户名" min-width="140" />
-      <el-table-column v-if="visible.role" label="角色" min-width="210">
+      <el-table-column v-if="visible.role" label="角色" min-width="240">
         <template #default="{ row }">
-          <el-select :model-value="row.role" size="small" style="width:140px" @change="val => changeRole(row, val)">
+          <el-select :model-value="row.roles" multiple collapse-tags size="small" style="width:220px"
+                     @change="val => changeRoles(row, val)">
             <el-option v-for="r in roleOptions" :key="r.code" :label="r.name" :value="r.code" />
           </el-select>
         </template>
@@ -65,7 +66,7 @@
     </div>
 
     <div class="hint" style="margin-top:12px">
-      服务端保护：不能停用自己、不能修改自己的角色，且始终保持至少一个启用中的管理员。
+      服务端保护：不能停用自己、不能修改自己的角色，且始终保持至少一个启用且拥有 admin:rbac 权限的用户。
     </div>
 
     <el-dialog v-model="create.open" title="新建用户" width="460px">
@@ -77,7 +78,7 @@
           <el-input v-model="create.password" type="password" show-password placeholder="8-128 位" />
         </el-form-item>
         <el-form-item label="角色" required>
-          <el-select v-model="create.role" style="width:100%">
+          <el-select v-model="create.roles" multiple style="width:100%">
             <el-option v-for="r in roleOptions" :key="r.code" :label="r.name" :value="r.code" />
           </el-select>
         </el-form-item>
@@ -94,14 +95,13 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { request, formatWhen, buildQuery } from '../api/http'
-import { hasPerm } from '../stores/auth'
 import { useServerList } from '../composables/useServerList'
 import { useColumnPrefs } from '../composables/useColumnPrefs'
 import ColumnSettings from '../components/ColumnSettings.vue'
 
 const roles = ref([])
 const roleOptions = ref([])
-const create = reactive({ open: false, username: '', password: '', role: 'STAFF', submitting: false })
+const create = reactive({ open: false, username: '', password: '', roles: ['STAFF'], submitting: false })
 
 const columns = [
   { key: 'id', label: 'ID' },
@@ -138,8 +138,8 @@ async function loadRoles() {
       { code: 'STAFF', name: '员工' }
     ]
   }
-  if (!roleOptions.value.some(r => r.code === create.role)) {
-    create.role = roleOptions.value.length ? roleOptions.value[roleOptions.value.length - 1].code : 'STAFF'
+  if (!create.roles.some(code => roleOptions.value.some(r => r.code === code))) {
+    create.roles = [roleOptions.value[roleOptions.value.length - 1]?.code || 'STAFF']
   }
 }
 
@@ -152,11 +152,12 @@ function openCreate() {
 async function submitCreate() {
   if (!create.username.trim()) return ElMessage.warning('请输入用户名')
   if (create.password.length < 8) return ElMessage.warning('密码至少 8 位')
+  if (!create.roles.length) return ElMessage.warning('请至少选择一个角色')
   create.submitting = true
   try {
     await request('/admin/users', {
       method: 'POST',
-      body: { username: create.username.trim(), password: create.password, role: create.role }
+      body: { username: create.username.trim(), password: create.password, roles: create.roles }
     })
     ElMessage.success('用户已创建')
     create.open = false
@@ -190,11 +191,16 @@ async function toggleEnabled(row, enabled) {
   }
 }
 
-async function changeRole(row, role) {
-  if (role === row.role) return
-  const roleName = code => (roleOptions.value.find(r => r.code === code) || {}).name || code
+async function changeRoles(row, roles) {
+  if (!roles || !roles.length) {
+    ElMessage.warning('至少保留一个角色')
+    return
+  }
+  const same = [...(row.roles || [])].sort().join('|') === [...roles].sort().join('|')
+  if (same) return
+  const names = roles.map(code => (roleOptions.value.find(r => r.code === code) || {}).name || code)
   try {
-    await ElMessageBox.confirm(`确认把「${row.username}」的角色改为「${roleName(role)}」？`, '修改角色', {
+    await ElMessageBox.confirm(`确认把「${row.username}」的角色改为「${names.join('、')}」？`, '修改角色', {
       type: 'warning', confirmButtonText: '确认修改', cancelButtonText: '取消'
     })
   } catch (_) {
@@ -202,8 +208,7 @@ async function changeRole(row, role) {
   }
   row._busy = true
   try {
-    await request(`/admin/users/${row.id}/role`, { method: 'PUT', body: { role } })
-    row.role = role
+    await request(`/admin/users/${row.id}/roles`, { method: 'PUT', body: { roles } })
     ElMessage.success('角色已更新')
     await load()
   } catch (e) {
@@ -214,9 +219,7 @@ async function changeRole(row, role) {
 }
 
 onMounted(async () => {
-  // 有 RBAC 权限时取真实角色列表，否则用内置角色兜底
-  if (hasPerm('admin:rbac')) await loadRoles()
-  else roleOptions.value = [{ code: 'ADMIN', name: '管理员' }, { code: 'STAFF', name: '员工' }]
+  await loadRoles()
   await load()
 })
 </script>
