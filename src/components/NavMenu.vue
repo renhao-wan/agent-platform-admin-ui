@@ -60,19 +60,19 @@ const allGroups = [
   {
     label: '接入治理',
     items: [
-      { to: '/sources', label: '契约来源', icon: Connection, perm: 'admin:source' },
-      { to: '/tools', label: '工具目录', icon: Tools, perm: 'admin:tool' },
-      { to: '/mappings', label: '业务系统映射', icon: Share, perm: 'admin:console' },
-      { to: '/identities', label: '入站身份绑定', icon: Postcard, perm: 'admin:console' },
-      { to: '/user-tokens', label: '个人令牌绑定', icon: Key, perm: 'admin:console' },
-      { to: '/clients', label: '调用方', icon: Monitor, perm: 'admin:console' },
-      { to: '/models', label: '模型配置', icon: Cpu, perm: 'admin:console' }
+      { to: '/sources', label: '契约来源', icon: Connection, perm: 'admin:sources' },
+      { to: '/tools', label: '工具目录', icon: Tools, perm: 'admin:tools' },
+      { to: '/mappings', label: '业务系统映射', icon: Share, perm: 'admin:mappings' },
+      { to: '/identities', label: '入站身份绑定', icon: Postcard, perm: 'admin:identities' },
+      { to: '/user-tokens', label: '个人令牌绑定', icon: Key, perm: 'admin:user-tokens' },
+      { to: '/clients', label: '调用方', icon: Monitor, perm: 'admin:clients' },
+      { to: '/models', label: '模型配置', icon: Cpu, perm: 'admin:models' }
     ]
   },
   {
     label: '账号与权限',
     items: [
-      { to: '/users', label: '用户管理', icon: User, perm: 'admin:console' },
+      { to: '/users', label: '用户管理', icon: User, perm: 'admin:users' },
       { to: '/rbac', label: '角色权限', icon: Lock, perm: 'admin:rbac' }
     ]
   }

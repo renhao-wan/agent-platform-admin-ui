@@ -102,7 +102,10 @@ const groupLabel = computed(() => {
   return '接入治理'
 })
 
-const roleLabel = computed(() => ROLE_LABELS[auth.role] || auth.role || '—')
+const roleLabel = computed(() => {
+  const names = (auth.roles || []).map(r => ROLE_LABELS[r] || r)
+  return names.length ? names.join('、') : '—'
+})
 
 const initial = computed(() => (auth.name || '?').trim().slice(0, 1).toUpperCase())
 

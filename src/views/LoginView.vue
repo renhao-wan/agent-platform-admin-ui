@@ -71,7 +71,7 @@ async function submit() {
     setAuth({
       token: result.token,
       name: form.username.trim(),
-      role: result.role,
+      roles: result.roles,
       permissions: result.permissions
     })
     const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
