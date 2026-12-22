@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h1>调用方</h1>
-        <div class="sub">API 客户端隔离不同入口（console / feishu 等）。客户端密钥只在创建成功时展示一次明文，库内只存摘要。</div>
+        <div class="sub">统一管理所有请求入口：管理后台、飞书机器人与第三方系统。每个调用方配置一种认证方式，平台按认证方式识别请求，会话与用量统一按调用方归因。调用方密钥只在创建成功时展示一次明文，库内只存摘要。</div>
       </div>
       <div>
         <el-button @click="load">刷新</el-button>
@@ -29,16 +29,30 @@
         <template #default="{ row }"><span class="mono">{{ row.clientId }}</span></template>
       </el-table-column>
       <el-table-column v-if="visible.name" prop="name" label="名称" min-width="150" />
-      <el-table-column v-if="visible.enabled" label="状态" width="110">
+      <el-table-column v-if="visible.authType" label="认证方式" min-width="150">
         <template #default="{ row }">
-          <el-switch :model-value="row.enabled" :loading="row._busy" @change="val => toggle(row, val)" />
+          <el-tag size="small" type="info">{{ row.authTypeLabel || row.authType || '—' }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column v-if="visible.enabled" label="状态" width="120">
+        <template #default="{ row }">
+          <el-switch v-if="row.toggleable" :model-value="row.enabled"
+                     :loading="row._busy" @change="val => toggle(row, val)" />
+          <el-tooltip v-else content="该认证方式由平台维护，不能在这里停用" placement="top">
+            <el-tag size="small" :type="row.enabled ? 'success' : 'info'">
+              {{ row.enabled ? '启用' : '停用' }}
+            </el-tag>
+          </el-tooltip>
         </template>
       </el-table-column>
       <el-table-column v-if="visible.secretConfigured" label="密钥" width="110">
         <template #default="{ row }">
-          <el-tag size="small" :type="row.secretConfigured ? 'success' : 'info'">
-            {{ row.secretConfigured ? '已配置' : '未配置' }}
-          </el-tag>
+          <template v-if="row.secretBased">
+            <el-tag size="small" :type="row.secretConfigured ? 'success' : 'info'">
+              {{ row.secretConfigured ? '已配置' : '未配置' }}
+            </el-tag>
+          </template>
+          <span v-else class="hint">无需密钥</span>
         </template>
       </el-table-column>
       <el-table-column v-if="visible.createdAt" label="创建时间" width="170">
@@ -66,13 +80,16 @@
       />
     </div>
 
-    <el-dialog v-model="create.open" title="新建调用方" width="460px">
+    <el-dialog v-model="create.open" title="新建调用方" width="480px">
+      <div class="hint" style="margin-bottom:12px">
+        新建调用方使用「调用方密钥」认证，用于外部系统通过 <span class="mono">POST /api/v1/auth/exchange</span> 换取平台 JWT。
+      </div>
       <el-form label-width="90px">
         <el-form-item label="调用方标识" required>
-          <el-input v-model="create.clientId" placeholder="字母、数字、点、下划线、连字符，最长 64，如 feishu-bot" />
+          <el-input v-model="create.clientId" placeholder="字母、数字、点、下划线、连字符，如 crm-portal" />
         </el-form-item>
         <el-form-item label="名称" required>
-          <el-input v-model="create.name" placeholder="如 飞书机器人 / 测试客户端" />
+          <el-input v-model="create.name" placeholder="如 CRM 系统" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -131,6 +148,7 @@ import ColumnSettings from '../components/ColumnSettings.vue'
 const columns = [
   { key: 'clientId', label: '调用方标识', locked: true },
   { key: 'name', label: '名称' },
+  { key: 'authType', label: '认证方式' },
   { key: 'enabled', label: '状态' },
   { key: 'secretConfigured', label: '密钥' },
   { key: 'createdAt', label: '创建时间' },
@@ -202,13 +220,13 @@ async function copySecret() {
 }
 
 async function toggle(row, enabled) {
-  if (row.clientId === 'console' && !enabled) {
-    ElMessage.warning('内置 console 调用方不允许停用')
+  if (!row.toggleable) {
+    ElMessage.warning('该调用方的认证方式由平台维护，不能在这里停用')
     return
   }
   if (!enabled) {
     try {
-      await ElMessageBox.confirm(`停用后使用 ${row.clientId} 的入口将无法通过身份交换，确认停用？`, '停用调用方', {
+      await ElMessageBox.confirm(`停用后使用 ${row.clientId} 的调用方将无法再通过身份交换，确认停用？`, '停用调用方', {
         type: 'warning', confirmButtonText: '停用', cancelButtonText: '取消'
       })
     } catch (_) {

@@ -13,7 +13,9 @@
     </div>
 
     <div class="toolbar">
-      <el-input v-model="filters.sourceKey" placeholder="按来源标识过滤" clearable style="width:200px" />
+      <el-select v-model="filters.sourceKey" placeholder="按来源筛选" clearable filterable style="width:220px">
+        <el-option v-for="k in knownSources" :key="k" :label="k" :value="k" />
+      </el-select>
       <el-input v-model="filters.keyword" placeholder="按平台用户 ID / 业务系统用户号搜索" clearable style="width:280px" />
       <el-button @click="load">查询</el-button>
       <span class="hint">共 {{ total }} 条</span>
@@ -21,8 +23,7 @@
 
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
     <div v-if="knownSourcesError" style="margin-bottom:12px; display:flex; align-items:center; gap:12px">
-      <el-alert :title="`来源列表加载失败：${knownSourcesError}（仍可手动输入来源标识）`" type="error"
-                show-icon :closable="false" />
+      <el-alert :title="`符合条件的来源加载失败：${knownSourcesError}`" type="error" show-icon :closable="false" />
       <el-button @click="loadSources">重试</el-button>
     </div>
 
@@ -60,8 +61,8 @@
     <el-dialog v-model="form.open" :title="form.editing ? '编辑映射' : '新增映射'" width="480px">
       <el-form label-width="110px">
         <el-form-item label="来源标识" required>
-          <el-select v-model="form.sourceKey" filterable allow-create default-first-option
-                     :disabled="form.editing" placeholder="选择或输入 sourceKey" style="width:100%">
+          <el-select v-model="form.sourceKey" :disabled="form.editing"
+                     placeholder="选择身份模式为代表用户头的来源" style="width:100%">
             <el-option v-for="k in sourceOptions" :key="k" :label="k" :value="k" />
           </el-select>
         </el-form-item>
@@ -149,7 +150,9 @@ async function loadSources() {
   knownSourcesError.value = ''
   try {
     const data = await request('/admin/sources?size=100')
-    knownSources.value = (data?.items || []).map(s => s.sourceKey)
+    knownSources.value = (data?.items || [])
+      .filter(s => s.mappingEligible)
+      .map(s => s.sourceKey)
   } catch (e) {
     knownSources.value = []
     knownSourcesError.value = e.message || '加载来源列表失败'

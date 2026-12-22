@@ -13,7 +13,9 @@
     </div>
 
     <div class="toolbar">
-      <el-input v-model="filters.sourceKey" placeholder="按来源标识过滤" clearable style="width:200px" />
+      <el-select v-model="filters.sourceKey" placeholder="按来源筛选" clearable filterable style="width:220px">
+        <el-option v-for="k in sourceOptions" :key="k" :label="k" :value="k" />
+      </el-select>
       <el-input v-model="filters.keyword" placeholder="按平台用户 / 后台用户名搜索" clearable style="width:240px" />
       <el-select v-model="filters.status" placeholder="全部状态" clearable style="width:140px">
         <el-option label="全部状态" value="" />
@@ -96,6 +98,7 @@ const columns = [
   { key: 'updatedAt', label: '校验/更新时间' },
   { key: 'actions', label: '操作', locked: true }
 ]
+const sourceOptions = ref([])
 
 const { visible, reset: resetColumns } = useColumnPrefs('user-tokens', columns)
 
@@ -132,5 +135,18 @@ async function revoke(row) {
   }
 }
 
-onMounted(load)
+async function loadSources() {
+  try {
+    const data = await request('/admin/sources?size=100')
+    sourceOptions.value = (data?.items || [])
+      .filter(s => s.userTokenEligible)
+      .map(s => s.sourceKey)
+  } catch (_) {
+    sourceOptions.value = []
+  }
+}
+
+onMounted(async () => {
+  await Promise.all([loadSources(), load()])
+})
 </script>

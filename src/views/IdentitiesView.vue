@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h1>入站身份绑定</h1>
-        <div class="sub">外部身份（来源渠道 + 外部用户标识）↔ 平台用户。飞书用户首次对话时按 open_id 查找绑定，未绑定会被拒绝并提示联系管理员。</div>
+        <div class="sub">身份提供方账号（提供方 + 外部用户标识）↔ 平台用户。所有登录方式统一按身份提供方查找平台账号：本地身份随平台账号自动创建（只读），飞书等外部身份在此绑定、解绑；当前已接入的提供方由平台注册。</div>
       </div>
       <div>
         <el-button @click="load">刷新</el-button>
@@ -12,10 +12,9 @@
     </div>
 
     <div class="toolbar">
-      <el-select v-model="filters.provider" placeholder="全部渠道" clearable style="width:200px">
+      <el-select v-model="filters.provider" placeholder="全部身份提供方" clearable style="width:220px">
         <el-option label="全部" value="" />
-        <el-option label="飞书（feishu）" value="feishu" />
-        <el-option label="本地（local）" value="local" />
+        <el-option v-for="p in providers" :key="p.provider" :label="providerOptionLabel(p)" :value="p.provider" />
       </el-select>
       <el-input v-model="filters.keyword" placeholder="按外部用户标识 / 平台用户搜索" clearable style="width:260px" />
       <span class="hint">共 {{ total }} 条</span>
@@ -25,7 +24,7 @@
 
     <el-table v-loading="loading" :data="pageRows"
               :empty-text="hasFilters ? '没有匹配的身份绑定，试试清除搜索条件' : '暂无入站身份绑定'">
-      <el-table-column v-if="visible.provider" label="来源渠道" width="120">
+      <el-table-column v-if="visible.provider" label="身份提供方" width="130">
         <template #default="{ row }">{{ providerLabel(row.provider) }}</template>
       </el-table-column>
       <el-table-column v-if="visible.externalUserId" prop="externalUserId" label="外部用户标识" min-width="220">
@@ -40,9 +39,12 @@
       <el-table-column v-if="visible.updatedAt" label="更新时间" width="170">
         <template #default="{ row }">{{ formatWhen(row.updatedAt) }}</template>
       </el-table-column>
-      <el-table-column v-if="visible.actions" label="操作" width="100" fixed="right">
+      <el-table-column v-if="visible.actions" label="操作" width="140" fixed="right">
         <template #default="{ row }">
-          <el-button text type="danger" size="small" @click="unbind(row)">解绑</el-button>
+          <el-button v-if="isManualBindable(row.provider)" text type="danger" size="small" @click="unbind(row)">解绑</el-button>
+          <el-tooltip v-else :content="providerDisabledReason(row.provider)" placement="top">
+            <span class="hint">只读</span>
+          </el-tooltip>
         </template>
       </el-table-column>
     </el-table>
@@ -67,15 +69,14 @@
         <el-alert :title="`平台用户列表加载失败：${usersError}`" type="error" show-icon :closable="false" />
         <el-button size="small" @click="loadUsers">重试</el-button>
       </div>
-      <el-form label-width="110px">
-        <el-form-item label="来源渠道" required>
-          <el-select v-model="bind.provider" filterable allow-create default-first-option style="width:100%">
-            <el-option label="飞书（feishu）" value="feishu" />
-            <el-option label="本地（local）" value="local" />
+      <el-form label-width="120px">
+        <el-form-item label="身份提供方" required>
+          <el-select v-model="bind.provider" placeholder="选择身份提供方" style="width:100%">
+            <el-option v-for="p in manualProviders" :key="p.provider" :label="providerOptionLabel(p)" :value="p.provider" />
           </el-select>
         </el-form-item>
         <el-form-item label="外部用户标识" required>
-          <el-input v-model="bind.externalUserId" placeholder="飞书用户填 open_id（ou_ 开头）" />
+          <el-input v-model="bind.externalUserId" :placeholder="bindProviderHint" />
         </el-form-item>
         <el-form-item label="平台用户" required>
           <el-select v-model="bind.userId" filterable placeholder="选择平台用户" style="width:100%"
@@ -94,7 +95,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { request, formatWhen, buildQuery } from '../api/http'
 import { useServerList } from '../composables/useServerList'
@@ -103,9 +104,11 @@ import ColumnSettings from '../components/ColumnSettings.vue'
 
 const users = ref([])
 const usersError = ref('')
+const providers = ref([])
+const manualProviders = computed(() => providers.value.filter(p => p.manualBinding))
 
 const columns = [
-  { key: 'provider', label: '来源渠道' },
+  { key: 'provider', label: '身份提供方' },
   { key: 'externalUserId', label: '外部用户标识', locked: true },
   { key: 'userId', label: '平台用户' },
   { key: 'updatedAt', label: '更新时间' },
@@ -127,7 +130,11 @@ const {
   { provider: '', keyword: '' },
   { errorMessage: '加载身份绑定失败' }
 )
-const bind = reactive({ open: false, provider: 'feishu', externalUserId: '', userId: null, submitting: false })
+const bind = reactive({ open: false, provider: '', externalUserId: '', userId: null, submitting: false })
+const bindProviderHint = computed(() => {
+  const selected = providers.value.find(p => p.provider === bind.provider)
+  return selected?.externalIdHint || '填写该身份提供方下的用户标识'
+})
 
 function roleLabel(user) {
   const names = (user.roleNames && user.roleNames.length ? user.roleNames : (user.roles || []))
@@ -135,14 +142,34 @@ function roleLabel(user) {
 }
 
 function providerLabel(provider) {
-  if (provider === 'feishu') return '飞书'
-  if (provider === 'local') return '本地'
-  return provider || '—'
+  const found = providers.value.find(p => p.provider === provider)
+  return found ? found.label : (provider || '—')
+}
+
+function providerOptionLabel(provider) {
+  return `${provider.label}（${provider.provider}）`
+}
+
+function isManualBindable(provider) {
+  return !!providers.value.find(p => p.provider === provider && p.manualBinding)
+}
+
+function providerDisabledReason(provider) {
+  return providers.value.find(p => p.provider === provider)?.manualBindingDisabledReason || '该身份提供方不支持手工维护'
 }
 
 function userLabel(id) {
   const user = users.value.find(u => u.id === id)
   return user ? `@${user.username}` : ''
+}
+
+async function loadProviders() {
+  try {
+    providers.value = await request('/admin/identities/providers') || []
+  } catch (e) {
+    providers.value = []
+    ElMessage.error(e.message || '加载身份提供方失败')
+  }
 }
 
 async function loadUsers() {
@@ -157,7 +184,8 @@ async function loadUsers() {
 }
 
 function openBind() {
-  bind.provider = filters.provider || 'feishu'
+  const preferred = manualProviders.value.find(p => p.provider === filters.provider)
+  bind.provider = preferred ? preferred.provider : (manualProviders.value[0]?.provider || '')
   bind.externalUserId = ''
   bind.userId = null
   bind.open = true
@@ -170,7 +198,7 @@ async function submitBind() {
   const provider = bind.provider.trim()
   const externalUserId = bind.externalUserId.trim()
   if (!provider || !externalUserId || bind.userId == null) {
-    return ElMessage.warning('请填写 provider、外部用户标识并选择平台用户')
+    return ElMessage.warning('请选择身份提供方、填写外部用户标识并选择平台用户')
   }
   bind.submitting = true
   try {
@@ -191,7 +219,7 @@ async function submitBind() {
 async function unbind(row) {
   try {
     await ElMessageBox.confirm(
-      `解绑 ${row.provider} / ${row.externalUserId}？解绑后该外部用户将无法通过该身份进入平台。`,
+      `解绑 ${providerLabel(row.provider)} / ${row.externalUserId}？解绑后该外部用户将无法通过该身份进入平台。`,
       '解绑身份', { type: 'warning', confirmButtonText: '解绑', cancelButtonText: '取消' }
     )
   } catch (_) {
@@ -209,6 +237,6 @@ async function unbind(row) {
 }
 
 onMounted(async () => {
-  await Promise.all([load(), loadUsers()])
+  await Promise.all([loadProviders(), load(), loadUsers()])
 })
 </script>
