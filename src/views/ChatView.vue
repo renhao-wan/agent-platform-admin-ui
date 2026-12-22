@@ -15,7 +15,12 @@
         </div>
 
         <div class="session-list-wrap">
-          <div v-if="!sessions.length" class="side-empty">
+          <div v-if="sessionsError && !sessions.length" class="side-empty">
+            <div class="side-empty-title">加载历史会话失败</div>
+            <div class="hint">{{ sessionsError }}</div>
+            <el-button size="small" @click="loadSessions">重试</el-button>
+          </div>
+          <div v-else-if="!sessions.length" class="side-empty">
             <div class="side-empty-title">暂无历史会话</div>
             <div class="hint">发送第一条消息后，会话会自动保存在这里。</div>
           </div>
@@ -41,7 +46,11 @@
             <el-icon class="chevron" :class="{ open: toolsOpen }"><ArrowDown /></el-icon>
           </button>
           <div v-if="toolsOpen" class="side-tools-body">
-            <div v-if="!tools.length" class="hint">暂无启用工具，请先在「契约来源」完成对账。</div>
+            <div v-if="toolsError && !tools.length" class="hint">
+              加载工具失败：{{ toolsError }}
+              <el-button link type="primary" size="small" @click="loadTools">重试</el-button>
+            </div>
+            <div v-else-if="!tools.length" class="hint">暂无启用工具，请先在「契约来源」完成对账。</div>
             <div v-else class="tool-list">
               <div v-for="t in tools" :key="t.name" class="tool-card">
                 <div class="tool-name">
@@ -128,6 +137,8 @@ const router = useRouter()
 const traceEl = ref(null)
 const sessions = ref([])
 const tools = ref([])
+const sessionsError = ref('')
+const toolsError = ref('')
 const sessionKey = ref(sessionStorage.getItem(CHAT_SESSION_KEY) || null)
 const traceId = ref('')
 const nodes = ref([])
@@ -176,20 +187,17 @@ function prettyArguments(raw) {
 
 function summarizeToolResult(raw) {
   const text = String(raw == null ? '' : raw)
-  let summary = ''
-  let bad = false
+  let summary = text
   try {
     const j = JSON.parse(text)
-    if (j && typeof j.code === 'number') bad = j.code !== 0
     if (j && Array.isArray(j.data)) summary = `返回 ${j.data.length} 条记录`
     else if (j && j.data && typeof j.data === 'object') summary = JSON.stringify(j.data)
     else if (j && j.message) summary = j.message
     else if (j && typeof j === 'object') summary = JSON.stringify(j)
   } catch (_) {
     summary = text
-    bad = /权限不足|失败|未配置|error/i.test(text)
   }
-  return { summary: summary.slice(0, 300), bad }
+  return summary.slice(0, 300)
 }
 
 function applyEvent(name, data) {
@@ -219,12 +227,13 @@ function applyEvent(name, data) {
     case 'tool_result': {
       const duration = pendingToolAt == null ? null : Math.max(0, Math.round(performance.now() - pendingToolAt))
       pendingToolAt = null
-      const { summary, bad } = summarizeToolResult(data.summary)
-      if (/权限不足/.test(String(data.summary || ''))) errorHint.value = '本次工具调用未通过权限校验'
+      const summary = summarizeToolResult(data.summary)
+      const isError = data.isError === true
+      if (data.denied === true) errorHint.value = '本次工具调用未通过权限校验'
       nodes.value.push(makeNode('tool_result', `工具结果 · ${data.tool || ''}`, `→ ${summary}`, {
-        tagType: bad ? 'danger' : 'success',
+        tagType: isError ? 'danger' : 'success',
         meta: duration == null ? '' : `${duration} ms`,
-        error: bad
+        error: isError
       }))
       setStatus('推理中…', 'warning')
       break
@@ -276,10 +285,11 @@ function applyEvent(name, data) {
 }
 
 async function loadSessions() {
+  sessionsError.value = ''
   try {
     sessions.value = await request('/api/v1/sessions')
-  } catch (_) {
-    // 历史列表失败不打断对话
+  } catch (e) {
+    sessionsError.value = e.message || '加载历史会话失败'
   }
 }
 
@@ -296,10 +306,11 @@ async function refreshUsage() {
 }
 
 async function loadTools() {
+  toolsError.value = ''
   try {
     tools.value = await request('/api/v1/tools')
-  } catch (_) {
-    tools.value = []
+  } catch (e) {
+    toolsError.value = e.message || '加载工具失败'
   }
 }
 

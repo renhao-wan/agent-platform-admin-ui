@@ -63,6 +63,10 @@
     </div>
 
     <el-dialog v-model="bind.open" title="新增/覆盖身份绑定" width="480px">
+      <div v-if="usersError" style="margin-bottom:12px; display:flex; align-items:center; gap:12px">
+        <el-alert :title="`平台用户列表加载失败：${usersError}`" type="error" show-icon :closable="false" />
+        <el-button size="small" @click="loadUsers">重试</el-button>
+      </div>
       <el-form label-width="110px">
         <el-form-item label="来源渠道" required>
           <el-select v-model="bind.provider" filterable allow-create default-first-option style="width:100%">
@@ -74,7 +78,8 @@
           <el-input v-model="bind.externalUserId" placeholder="飞书用户填 open_id（ou_ 开头）" />
         </el-form-item>
         <el-form-item label="平台用户" required>
-          <el-select v-model="bind.userId" filterable placeholder="选择平台用户" style="width:100%">
+          <el-select v-model="bind.userId" filterable placeholder="选择平台用户" style="width:100%"
+                     :disabled="!!usersError">
             <el-option v-for="u in users" :key="u.id"
                        :label="`#${u.id} ${u.username}（${roleLabel(u)}${u.enabled ? '' : '，已停用'}）`" :value="u.id" />
           </el-select>
@@ -97,6 +102,7 @@ import { useColumnPrefs } from '../composables/useColumnPrefs'
 import ColumnSettings from '../components/ColumnSettings.vue'
 
 const users = ref([])
+const usersError = ref('')
 
 const columns = [
   { key: 'provider', label: '来源渠道' },
@@ -140,11 +146,13 @@ function userLabel(id) {
 }
 
 async function loadUsers() {
+  usersError.value = ''
   try {
     const data = await request('/admin/users?size=100')
     users.value = data?.items || []
-  } catch (_) {
+  } catch (e) {
     users.value = []
+    usersError.value = e.message || '加载平台用户失败'
   }
 }
 
@@ -156,6 +164,9 @@ function openBind() {
 }
 
 async function submitBind() {
+  if (usersError.value) {
+    return ElMessage.warning('平台用户列表未加载成功，请先重试')
+  }
   const provider = bind.provider.trim()
   const externalUserId = bind.externalUserId.trim()
   if (!provider || !externalUserId || bind.userId == null) {

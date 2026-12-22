@@ -12,6 +12,11 @@
     </div>
 
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
+    <div v-if="rolesError" style="margin-bottom:12px; display:flex; align-items:center; gap:12px">
+      <el-alert :title="`角色目录加载失败：${rolesError}（角色选择已禁用）`" type="error" show-icon
+                :closable="false" />
+      <el-button @click="loadRoles">重试加载角色</el-button>
+    </div>
 
     <div class="toolbar">
       <el-input v-model="filters.keyword" placeholder="按用户名 / 用户 ID 搜索" clearable style="width:240px" />
@@ -34,7 +39,7 @@
       <el-table-column v-if="visible.role" label="角色" min-width="240">
         <template #default="{ row }">
           <el-select :model-value="row.roles" multiple collapse-tags size="small" style="width:220px"
-                     @change="val => changeRoles(row, val)">
+                     :disabled="!!rolesError" @change="val => changeRoles(row, val)">
             <el-option v-for="r in roleOptions" :key="r.code" :label="r.name" :value="r.code" />
           </el-select>
         </template>
@@ -78,14 +83,17 @@
           <el-input v-model="create.password" type="password" show-password placeholder="8-128 位" />
         </el-form-item>
         <el-form-item label="角色" required>
-          <el-select v-model="create.roles" multiple style="width:100%">
+          <el-select v-model="create.roles" multiple style="width:100%"
+                     :disabled="!!rolesError || !roleOptions.length"
+                     :placeholder="rolesError ? '角色目录加载失败' : '请选择角色'">
             <el-option v-for="r in roleOptions" :key="r.code" :label="r.name" :value="r.code" />
           </el-select>
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="create.open = false">取消</el-button>
-        <el-button type="primary" :loading="create.submitting" @click="submitCreate">创建</el-button>
+        <el-button type="primary" :loading="create.submitting" :disabled="!!rolesError || !roleOptions.length"
+                   @click="submitCreate">创建</el-button>
       </template>
     </el-dialog>
   </div>
@@ -101,7 +109,8 @@ import ColumnSettings from '../components/ColumnSettings.vue'
 
 const roles = ref([])
 const roleOptions = ref([])
-const create = reactive({ open: false, username: '', password: '', roles: ['STAFF'], submitting: false })
+const rolesError = ref('')
+const create = reactive({ open: false, username: '', password: '', roles: [], submitting: false })
 
 const columns = [
   { key: 'id', label: 'ID' },
@@ -129,17 +138,17 @@ const {
 )
 
 async function loadRoles() {
+  rolesError.value = ''
   try {
     roles.value = await request('/admin/rbac/roles')
     roleOptions.value = roles.value.map(r => ({ code: r.code, name: r.name }))
-  } catch (_) {
-    roleOptions.value = [
-      { code: 'ADMIN', name: '管理员' },
-      { code: 'STAFF', name: '员工' }
-    ]
-  }
-  if (!create.roles.some(code => roleOptions.value.some(r => r.code === code))) {
-    create.roles = [roleOptions.value[roleOptions.value.length - 1]?.code || 'STAFF']
+    // 仅保留后端仍存在的已选角色；不自动选择任何角色，避免默认勾到管理员等高风险角色
+    create.roles = create.roles.filter(code => roleOptions.value.some(r => r.code === code))
+  } catch (e) {
+    roles.value = []
+    roleOptions.value = []
+    rolesError.value = e.message || '加载角色目录失败'
+    create.roles = []
   }
 }
 
@@ -150,6 +159,9 @@ function openCreate() {
 }
 
 async function submitCreate() {
+  if (rolesError.value || !roleOptions.value.length) {
+    return ElMessage.warning('角色目录尚未加载成功，请先重试加载角色')
+  }
   if (!create.username.trim()) return ElMessage.warning('请输入用户名')
   if (create.password.length < 8) return ElMessage.warning('密码至少 8 位')
   if (!create.roles.length) return ElMessage.warning('请至少选择一个角色')

@@ -20,6 +20,11 @@
     </div>
 
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
+    <div v-if="knownSourcesError" style="margin-bottom:12px; display:flex; align-items:center; gap:12px">
+      <el-alert :title="`来源列表加载失败：${knownSourcesError}（仍可手动输入来源标识）`" type="error"
+                show-icon :closable="false" />
+      <el-button @click="loadSources">重试</el-button>
+    </div>
 
     <el-table v-loading="loading" :data="pageRows"
               :empty-text="hasFilters ? '没有匹配的映射，试试清除搜索条件' : '暂无映射，新增或导入后在这里查看'">
@@ -106,6 +111,7 @@ import { useColumnPrefs } from '../composables/useColumnPrefs'
 import ColumnSettings from '../components/ColumnSettings.vue'
 
 const knownSources = ref([])
+const knownSourcesError = ref('')
 
 const columns = [
   { key: 'sourceKey', label: '来源标识', locked: true },
@@ -139,12 +145,14 @@ const sourceOptions = computed(() => {
   return Array.from(set).sort()
 })
 
-async function loadSourcesBestEffort() {
+async function loadSources() {
+  knownSourcesError.value = ''
   try {
     const data = await request('/admin/sources?size=100')
     knownSources.value = (data?.items || []).map(s => s.sourceKey)
-  } catch (_) {
+  } catch (e) {
     knownSources.value = []
+    knownSourcesError.value = e.message || '加载来源列表失败'
   }
 }
 
@@ -234,6 +242,6 @@ async function submitImport() {
 }
 
 onMounted(async () => {
-  await Promise.all([loadSourcesBestEffort(), load()])
+  await Promise.all([loadSources(), load()])
 })
 </script>

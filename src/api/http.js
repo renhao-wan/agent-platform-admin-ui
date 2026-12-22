@@ -5,6 +5,7 @@ import { auth, clearAuth } from '../stores/auth'
  * 统一请求封装：自动带 Bearer JWT，401 清登录态回登录页，403/业务 code 非 0 抛 Error。
  * 管理端返回 {"code":0,"message":"ok","data":...}，这里统一解包 data；
  * /api/v1/* 直接返回对象/数组，原样返回。
+ * 2xx 响应必须是合法 JSON：解析失败或非 JSON 响应按协议错误抛出，不伪装成"成功但无数据"。
  */
 export async function request(path, options = {}) {
   const { method = 'GET', body, headers = {}, signal, publicEndpoint = false } = options
@@ -29,7 +30,20 @@ export async function request(path, options = {}) {
   let payload = null
   if (resp.status !== 204) {
     if (contentType.includes('application/json')) {
-      payload = await resp.json().catch(() => null)
+      try {
+        payload = await resp.json()
+      } catch (_) {
+        if (resp.ok) {
+          const error = new Error(`响应解析失败（HTTP ${resp.status}）`)
+          error.status = resp.status
+          throw error
+        }
+        payload = null
+      }
+    } else if (resp.ok) {
+      const error = new Error(`响应格式异常（HTTP ${resp.status}，期望 JSON）`)
+      error.status = resp.status
+      throw error
     } else {
       payload = await resp.text().catch(() => '')
     }

@@ -33,6 +33,17 @@
           <el-form-item label="模型名称" required>
             <el-input v-model="item.model" :placeholder="meta(item.capability).modelPlaceholder" />
           </el-form-item>
+          <el-form-item label="额外请求体">
+            <el-input
+              v-model="item.extraBodyText"
+              type="textarea"
+              :rows="4"
+              placeholder='{}'
+            />
+            <div class="hint" style="margin-top:4px">
+              可选 JSON 对象，原样透传到模型请求体（例如 DeepSeek 思考开关 {"thinking":{"type":"disabled"}}）。
+            </div>
+          </el-form-item>
           <el-form-item label="API Key">
             <el-input
               v-model="item.apiKey"
@@ -81,7 +92,12 @@ async function load() {
   loadError.value = ''
   try {
     const data = await request('/admin/ai-models')
-    models.value = (data || []).map(m => ({ ...m, apiKey: '', _saving: false }))
+    models.value = (data || []).map(m => ({
+      ...m,
+      apiKey: '',
+      extraBodyText: JSON.stringify(m.extraBody || {}, null, 2),
+      _saving: false
+    }))
   } catch (e) {
     loadError.value = e.message || '加载模型配置失败'
   } finally {
@@ -92,6 +108,15 @@ async function load() {
 async function save(item) {
   if (!item.baseUrl?.trim()) return ElMessage.warning('请填写接口地址')
   if (!item.model?.trim()) return ElMessage.warning('请填写模型名称')
+  let extraBody
+  try {
+    extraBody = item.extraBodyText?.trim() ? JSON.parse(item.extraBodyText) : {}
+  } catch (_) {
+    return ElMessage.warning('额外请求体必须是合法 JSON 对象')
+  }
+  if (!extraBody || typeof extraBody !== 'object' || Array.isArray(extraBody)) {
+    return ElMessage.warning('额外请求体必须是 JSON 对象')
+  }
   item._saving = true
   try {
     const saved = await request(`/admin/ai-models/${item.capability}`, {
@@ -99,10 +124,15 @@ async function save(item) {
       body: {
         baseUrl: item.baseUrl.trim(),
         model: item.model.trim(),
-        apiKey: item.apiKey?.trim() || undefined
+        apiKey: item.apiKey?.trim() || undefined,
+        extraBody
       }
     })
-    Object.assign(item, saved, { apiKey: '', _saving: false })
+    Object.assign(item, saved, {
+      apiKey: '',
+      extraBodyText: JSON.stringify(saved.extraBody || {}, null, 2),
+      _saving: false
+    })
     ElMessage.success('已保存，下一次请求生效')
   } catch (e) {
     item._saving = false

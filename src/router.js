@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { auth, hasPerm, setAuth } from './stores/auth'
+import { auth, clearAuth, hasPerm, setAuth } from './stores/auth'
 import { request } from './api/http'
 import AdminLayout from './layout/AdminLayout.vue'
 import LoginView from './views/LoginView.vue'
@@ -59,9 +59,9 @@ router.beforeEach(async to => {
       permissions: me.permissions || []
     })
   } catch (_) {
-    if (!auth.token) {
-      return { path: '/login', query: { redirect: to.fullPath } }
-    }
+    // 权限快照刷新失败（网络/服务端故障）：清空登录态回登录页，绝不静默沿用旧权限继续导航
+    clearAuth()
+    return { path: '/login', query: { redirect: to.fullPath } }
   }
   if (to.meta.perm && !hasPerm(to.meta.perm)) {
     return '/chat'

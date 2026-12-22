@@ -31,8 +31,12 @@ export function useServerList(fetcher, initialFilters = {}, options = {}) {
       rows.value = (data?.items || []).map(mapRow)
       total.value = Number(data?.total || 0)
       if (!rows.value.length && total.value > 0 && page.value > 1) {
-        page.value = Math.max(1, Math.ceil(total.value / pageSize.value))
-        await load()
+        const target = Math.max(1, Math.ceil(total.value / pageSize.value))
+        // 目标页与当前页相同则按空态结束，避免 total 与数据不一致时无限递归请求
+        if (target !== page.value) {
+          page.value = target
+          await load()
+        }
       }
     } catch (e) {
       if (current !== seq) return
