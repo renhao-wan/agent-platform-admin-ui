@@ -5,11 +5,11 @@
 - Vue 3 + Vite + Element Plus 单页应用
 - 镜像内 nginx 只负责托管 SPA 静态产物（history fallback、静态资源缓存、`/healthz`）
 - 入口网关（TLS、Basic Auth、`/api/` 与 `/admin/` 反代、SSE 不缓冲策略）由独立部署仓库 `agent-platform-deploy` 维护，不在本仓库
-- 前端 history 路由避开 `/api`、`/admin`：用 `/chat`、`/users`、`/rbac`、`/mappings`、`/identities`、`/clients`、`/sources`、`/tools`、`/models`
+- 前端 history 路由避开 `/api`、`/admin`：用 `/chat`、`/users`、`/rbac`、`/mappings`、`/identities`、`/user-tokens`、`/clients`、`/sources`、`/tools`、`/models`；公开绑定落地页为 `/bind-token`
 
 ## 页面
 
-登录、对话调试（历史会话 + SSE 轨迹 + 敏感操作确认 + token 用量）、用户管理、角色权限（RBAC）、业务系统映射（含 CSV 导入）、入站身份绑定、调用方、契约来源、工具目录、模型配置。
+登录、对话调试（历史会话 + SSE 轨迹 + 敏感操作确认 + token 用量）、用户管理、角色权限（RBAC）、业务系统映射（含 CSV 导入）、入站身份绑定、个人令牌绑定、调用方、契约来源、工具目录、模型配置。
 
 后端管理接口（`/admin/**`）在平台仓库 `agent-platform` 中维护；本仓库只按同源相对路径调用，不包含后端代码。
 
