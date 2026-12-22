@@ -48,9 +48,18 @@
               连接凭证：每用户令牌（不使用来源连接凭证；校验地址 <span class="mono">{{ row.userTokenVerifyUrl || '未配置' }}</span>，请求头 <span class="mono">{{ row.userTokenHeaderName || 'Authorization' }}</span>）
             </div>
             <div v-else class="hint">连接凭证：{{ credentialSummary(row.invokeStrategyType, row.invokePublicConfig, row.invokeCredentialConfigured) }}</div>
+            <div v-if="row.invokeCredentialError" class="hint" style="color:var(--negative)">
+              连接凭证异常：{{ row.invokeCredentialError }}
+            </div>
             <div class="hint">
               契约拉取认证：{{ fetchModeLabel(row.contractFetchMode) }}
               <span v-if="row.contractFetchMode === 'dedicated'"> · 拉取凭证：{{ credentialSummary(row.contractFetchStrategyType, row.contractFetchPublicConfig, row.contractFetchCredentialConfigured) }}</span>
+            </div>
+            <div v-if="row.contractFetchCredentialError" class="hint" style="color:var(--negative)">
+              契约拉取凭证异常：{{ row.contractFetchCredentialError }}
+            </div>
+            <div v-if="row.oauthClientError" class="hint" style="color:var(--negative)">
+              OAuth 客户端配置异常：{{ row.oauthClientError }}
             </div>
             <div class="hint">
               <span v-if="row.contractHash">契约指纹：<span class="mono">{{ row.contractHash }}</span></span>

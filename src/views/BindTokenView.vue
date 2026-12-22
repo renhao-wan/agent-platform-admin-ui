@@ -42,6 +42,8 @@
         </el-result>
 
         <template v-else>
+          <el-alert v-if="info.oauthError" :title="info.oauthError" type="error" show-icon :closable="false"
+                    style="margin-top:14px" />
           <template v-if="info.oauthAvailable">
             <el-alert type="info" :closable="false" show-icon style="margin-top:14px"
                       title="该业务系统支持 OAuth 授权登录，可直接跳转授权" />
