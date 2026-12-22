@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h1>用户管理</h1>
-        <div class="sub">创建账号、停用/启用、调整角色。停用会立即在下一个请求生效；密码只在创建时设置。</div>
+        <div class="sub">创建账号、停用/启用、调整角色、重置密码。停用会立即在下一个请求生效；用户可在右上角自行修改密码。</div>
       </div>
       <div>
         <el-button @click="load">刷新</el-button>
@@ -53,6 +53,18 @@
       <el-table-column v-if="visible.createdAt" label="创建时间" width="170">
         <template #default="{ row }">{{ formatWhen(row.createdAt) }}</template>
       </el-table-column>
+      <el-table-column label="操作" width="110" fixed="right">
+        <template #default="{ row }">
+          <el-button
+            text
+            type="primary"
+            size="small"
+            :disabled="row.username === auth.name"
+            :title="row.username === auth.name ? '修改本人密码请使用右上角「修改密码」' : '重置该用户密码'"
+            @click="openReset(row)"
+          >重置密码</el-button>
+        </template>
+      </el-table-column>
     </el-table>
 
     <div class="table-foot">
@@ -96,6 +108,23 @@
                    @click="submitCreate">创建</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="resetPwd.open" :title="`重置密码 · ${resetPwd.username}`" width="420px">
+      <el-form label-width="88px">
+        <el-form-item label="新密码" required>
+          <el-input v-model="resetPwd.password" type="password" show-password autocomplete="new-password"
+                    placeholder="8-128 位" />
+        </el-form-item>
+        <el-form-item label="确认新密码" required>
+          <el-input v-model="resetPwd.confirm" type="password" show-password autocomplete="new-password"
+                    placeholder="再次输入新密码" @keyup.enter="submitReset" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="resetPwd.open = false">取消</el-button>
+        <el-button type="primary" :loading="resetPwd.submitting" @click="submitReset">确认重置</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -103,6 +132,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { request, formatWhen, buildQuery } from '../api/http'
+import { auth } from '../stores/auth'
 import { useServerList } from '../composables/useServerList'
 import { useColumnPrefs } from '../composables/useColumnPrefs'
 import ColumnSettings from '../components/ColumnSettings.vue'
@@ -111,6 +141,7 @@ const roles = ref([])
 const roleOptions = ref([])
 const rolesError = ref('')
 const create = reactive({ open: false, username: '', password: '', roles: [], submitting: false })
+const resetPwd = reactive({ open: false, id: null, username: '', password: '', confirm: '', submitting: false })
 
 const columns = [
   { key: 'id', label: 'ID' },
@@ -227,6 +258,37 @@ async function changeRoles(row, roles) {
     ElMessage.error(e.message || '修改角色失败')
   } finally {
     row._busy = false
+  }
+}
+
+function openReset(row) {
+  resetPwd.id = row.id
+  resetPwd.username = row.username
+  resetPwd.password = ''
+  resetPwd.confirm = ''
+  resetPwd.submitting = false
+  resetPwd.open = true
+}
+
+async function submitReset() {
+  if (resetPwd.password.length < 8 || resetPwd.password.length > 128) {
+    return ElMessage.warning('新密码长度需在 8-128 位之间')
+  }
+  if (resetPwd.password !== resetPwd.confirm) {
+    return ElMessage.warning('两次输入的新密码不一致')
+  }
+  resetPwd.submitting = true
+  try {
+    await request(`/admin/users/${resetPwd.id}/password`, {
+      method: 'PUT',
+      body: { password: resetPwd.password }
+    })
+    ElMessage.success('密码已重置，请通知用户使用新密码登录')
+    resetPwd.open = false
+  } catch (e) {
+    ElMessage.error(e.message || '重置密码失败')
+  } finally {
+    resetPwd.submitting = false
   }
 }
 

@@ -35,6 +35,7 @@
           <div class="account-name">{{ auth.name || '—' }}</div>
           <div class="account-role">{{ roleLabel }}</div>
         </div>
+        <el-button text class="logout-btn" @click="passwordOpen = true">修改密码</el-button>
         <el-button text class="logout-btn" @click="logout">退出登录</el-button>
       </div>
     </header>
@@ -70,10 +71,13 @@
             <div class="account-name">{{ auth.name || '—' }}</div>
             <div class="account-role">{{ roleLabel }}</div>
           </div>
+          <el-button text class="logout-btn" @click="openPasswordFromDrawer">修改密码</el-button>
           <el-button text class="logout-btn" @click="logout">退出登录</el-button>
         </div>
       </div>
     </el-drawer>
+
+    <ChangePasswordDialog v-model="passwordOpen" />
   </div>
 </template>
 
@@ -82,6 +86,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { DArrowLeft, DArrowRight } from '@element-plus/icons-vue'
 import BrandMark from '../components/BrandMark.vue'
+import ChangePasswordDialog from '../components/ChangePasswordDialog.vue'
 import NavMenu from '../components/NavMenu.vue'
 import ThemeToggle from '../components/ThemeToggle.vue'
 import { auth, clearAuth } from '../stores/auth'
@@ -91,6 +96,7 @@ const SIDEBAR_COLLAPSED_KEY = 'idt_admin_sidebar_collapsed'
 const route = useRoute()
 const router = useRouter()
 const mobileOpen = ref(false)
+const passwordOpen = ref(false)
 const collapsed = ref(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1')
 
 const ROLE_LABELS = { ADMIN: '管理员', STAFF: '员工' }
@@ -112,6 +118,11 @@ const initial = computed(() => (auth.name || '?').trim().slice(0, 1).toUpperCase
 function toggleSidebar() {
   collapsed.value = !collapsed.value
   localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed.value ? '1' : '0')
+}
+
+function openPasswordFromDrawer() {
+  mobileOpen.value = false
+  passwordOpen.value = true
 }
 
 function logout() {
