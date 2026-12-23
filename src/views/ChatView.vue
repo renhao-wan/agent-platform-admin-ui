@@ -70,12 +70,18 @@
               </div>
               <div v-else-if="!tools.length" class="hint">暂无启用工具，请先在「契约来源」完成对账。</div>
               <div v-else class="tool-list">
-                <div v-for="t in tools" :key="t.name" class="tool-card">
-                  <div class="tool-name">
-                    <span class="mono">{{ t.name }}</span>
-                    <el-tag v-if="t.requiredPermission" size="small">{{ t.requiredPermission }}</el-tag>
-                  </div>
-                  <div class="tool-desc">{{ t.description }}</div>
+                <div v-for="t in tools" :key="t.name" class="tool-card"
+                     :class="{ expanded: expandedTool === t.name }">
+                  <button type="button" class="tool-head" :aria-expanded="expandedTool === t.name"
+                          :aria-label="`查看工具 ${t.name} 的描述`"
+                          @click="expandedTool = expandedTool === t.name ? '' : t.name">
+                    <span class="tool-name">
+                      <span class="mono">{{ t.name }}</span>
+                      <el-tag v-if="t.requiredPermission" size="small">{{ t.requiredPermission }}</el-tag>
+                    </span>
+                    <el-icon class="chevron" :class="{ open: expandedTool === t.name }"><ArrowDown /></el-icon>
+                  </button>
+                  <div v-if="expandedTool === t.name" class="tool-desc">{{ t.description || '暂无描述' }}</div>
                 </div>
               </div>
             </div>
@@ -176,6 +182,7 @@ const usage = ref(null)
 const input = ref('')
 const busy = ref(false)
 const toolsOpen = ref(true)
+const expandedTool = ref('')
 const SIDE_COLLAPSED_KEY = 'idt_chat_side_collapsed'
 const sideCollapsed = ref(localStorage.getItem(SIDE_COLLAPSED_KEY) === '1')
 const renamingKey = ref(null)
