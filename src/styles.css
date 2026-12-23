@@ -59,6 +59,8 @@
   --code-inline-ink: #2a3f44;
   --confirm-ink: #3f2d10;
   --overlay: #ffffff;
+  --scrollbar-thumb: rgba(19, 20, 22, 0.18);
+  --scrollbar-thumb-hover: rgba(19, 20, 22, 0.34);
   --shadow-dialog: 0 16px 48px rgba(19, 20, 22, 0.16);
   --sidebar-width: 228px;
   --topbar-height: 48px;
@@ -175,6 +177,8 @@ html.dark {
   --code-inline-bg: #242a2c;
   --code-inline-ink: #b9d7dd;
   --overlay: #1d2021;
+  --scrollbar-thumb: rgba(255, 255, 255, 0.18);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.34);
   --shadow-dialog: 0 16px 48px rgba(0, 0, 0, 0.5);
 
   --el-color-primary: #64b8c8;
@@ -244,6 +248,67 @@ body {
 
 ::selection {
   background: var(--selection);
+}
+
+/* 滚动条：不隐藏，统一为透明轨道 + 细窄圆角滑块，贴合 framed-sheet 的轻量观感 */
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+  background: transparent;
+}
+
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  min-width: 32px;
+  min-height: 32px;
+  background-color: var(--scrollbar-thumb);
+  background-clip: content-box;
+  border: 2px solid transparent;
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover,
+*::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+}
+
+/* Element Plus 内嵌滚动条（表格、下拉框、选择器等）复用同一套滑块颜色与粗细 */
+.el-scrollbar__bar.is-vertical {
+  right: 2px;
+  width: 6px;
+}
+
+.el-scrollbar__bar.is-horizontal {
+  bottom: 2px;
+  height: 6px;
+}
+
+.el-scrollbar__bar > .el-scrollbar__thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 999px;
+  opacity: 1;
+  transition: background-color 0.15s ease;
+}
+
+.el-scrollbar__bar > .el-scrollbar__thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
 }
 
 :focus-visible {
