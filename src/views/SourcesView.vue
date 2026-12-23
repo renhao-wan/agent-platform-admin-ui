@@ -29,80 +29,18 @@
         <el-option label="启用" value="enabled" />
         <el-option label="停用" value="disabled" />
       </el-select>
-      <span class="hint">共 {{ total }} 个来源</span>
+      <span class="hint">共 {{ total }} 个来源 · 点击来源标识查看详情</span>
     </div>
 
     <el-table v-loading="loading" :data="pageRows" row-key="sourceKey"
               :empty-text="hasFilters ? '没有匹配的来源，试试清除筛选条件' : '还没有登记契约来源'">
-      <el-table-column type="expand">
-        <template #default="{ row }">
-          <div class="source-detail">
-            <div class="source-detail-row">
-              <span class="source-detail-key">契约地址</span>
-              <span class="source-detail-val mono">{{ row.contractUrl }}</span>
-            </div>
-            <div class="source-detail-row">
-              <span class="source-detail-key">调用基地址</span>
-              <span class="source-detail-val mono">{{ row.baseUrl || '（未配置）' }}</span>
-            </div>
-            <div class="source-detail-row">
-              <span class="source-detail-key">用户身份模式</span>
-              <span class="source-detail-val">
-                {{ identityModeLabel(row.identityMode) }}
-                <span v-if="row.identityMode === 'delegation-header'" class="hint">（代表用户头：<span class="mono">{{ row.onBehalfHeaderName || DEFAULT_ON_BEHALF_HEADER }}</span>）</span>
-                <span v-else-if="row.identityMode === 'shared-service-account'" class="source-detail-warn">该后台不区分用户</span>
-              </span>
-            </div>
-            <div v-if="row.identityMode === 'per-user-token'" class="source-detail-row">
-              <span class="source-detail-key">连接凭证</span>
-              <span class="source-detail-val">
-                每用户令牌（不使用来源连接凭证；校验地址 <span class="mono">{{ row.userTokenVerifyUrl || '未配置' }}</span>，请求头 <span class="mono">{{ row.userTokenHeaderName || 'Authorization' }}</span>）
-              </span>
-            </div>
-            <div v-else class="source-detail-row">
-              <span class="source-detail-key">连接凭证</span>
-              <span class="source-detail-val">{{ credentialSummary(row.invokeStrategyType, row.invokePublicConfig, row.invokeCredentialConfigured) }}</span>
-            </div>
-            <div v-if="row.invokeCredentialError" class="source-detail-error">连接凭证异常：{{ row.invokeCredentialError }}</div>
-            <div class="source-detail-row">
-              <span class="source-detail-key">契约拉取认证</span>
-              <span class="source-detail-val">
-                {{ fetchModeLabel(row.contractFetchMode) }}
-                <span v-if="row.contractFetchMode === 'dedicated'"> · 拉取凭证：{{ credentialSummary(row.contractFetchStrategyType, row.contractFetchPublicConfig, row.contractFetchCredentialConfigured) }}</span>
-              </span>
-            </div>
-            <div v-if="row.contractFetchCredentialError" class="source-detail-error">契约拉取凭证异常：{{ row.contractFetchCredentialError }}</div>
-            <div v-if="row.oauthClientError" class="source-detail-error">OAuth 客户端配置异常：{{ row.oauthClientError }}</div>
-            <div v-if="row.contractHash" class="source-detail-row">
-              <span class="source-detail-key">契约指纹</span>
-              <span class="source-detail-val mono source-hash">{{ row.contractHash }}</span>
-            </div>
-            <div class="source-detail-row">
-              <span class="source-detail-key">最近时间</span>
-              <span class="source-detail-val">最近尝试 {{ formatWhen(row.lastAttemptAt) }} · 最近成功 {{ formatWhen(row.lastSuccessAt) }}</span>
-            </div>
-            <div v-if="row.lastError" class="source-detail-error">最近错误：{{ row.lastError }}</div>
-            <div v-if="row.staleTools?.length" class="source-detail-row">
-              <span class="source-detail-key">软下线工具</span>
-              <span class="source-detail-val">
-                <el-tag v-for="t in row.staleTools" :key="t" size="small" type="warning" style="margin:2px 4px 2px 0">{{ t }}</el-tag>
-              </span>
-            </div>
-            <div v-if="row.breakingChanges?.length" class="source-detail-row">
-              <span class="source-detail-key">破坏性变更</span>
-              <span class="source-detail-val">
-                <div v-for="(b, i) in row.breakingChanges" :key="i" class="source-break-item">{{ formatBreaking(b) }}</div>
-              </span>
-            </div>
-          </div>
-        </template>
-      </el-table-column>
       <el-table-column v-if="visible.sourceKey" label="来源标识" min-width="150">
         <template #default="{ row }">
-          <span class="source-id">
+          <button type="button" class="source-open" :title="`查看 ${row.sourceKey} 详情`" @click="openDetail(row)">
             <span class="mono">{{ row.sourceKey }}</span>
             <el-tag size="small" type="info">{{ row.origin === 'ADMIN' ? '管理端' : '配置文件' }}</el-tag>
-          </span>
+            <el-icon class="source-open-icon" :size="12"><ArrowRight /></el-icon>
+          </button>
         </template>
       </el-table-column>
       <el-table-column v-if="visible.identityMode" label="身份模式" width="112">
@@ -279,6 +217,94 @@
       </template>
     </el-dialog>
 
+    <el-drawer v-model="detail.open" direction="rtl" size="min(540px, 94vw)" class="source-drawer">
+      <template #header>
+        <div v-if="detailRow">
+          <div class="source-drawer-title">
+            <span class="mono">{{ detailRow.sourceKey }}</span>
+            <el-tag size="small" type="info">{{ detailRow.origin === 'ADMIN' ? '管理端' : '配置文件' }}</el-tag>
+          </div>
+          <div class="source-drawer-sub">契约来源详情</div>
+        </div>
+      </template>
+      <template v-if="detailRow">
+        <div class="source-detail-status">
+          <el-tag size="small" :type="statusType(detailRow.status)">{{ statusLabel(detailRow.status) }}</el-tag>
+          <el-tag size="small" :type="detailRow.enabled ? 'success' : 'info'">{{ detailRow.enabled ? '启用' : '停用' }}</el-tag>
+          <el-tag size="small" :type="detailRow.identityMode === 'shared-service-account' ? 'warning' : 'info'">
+            {{ identityModeLabel(detailRow.identityMode) }}
+          </el-tag>
+          <span class="hint">工具 {{ detailRow.toolCount }} 个</span>
+        </div>
+        <div class="source-detail">
+          <div class="source-detail-row">
+            <span class="source-detail-key">契约地址</span>
+            <span class="source-detail-val mono">{{ detailRow.contractUrl }}</span>
+          </div>
+          <div class="source-detail-row">
+            <span class="source-detail-key">调用基地址</span>
+            <span class="source-detail-val mono">{{ detailRow.baseUrl || '（未配置）' }}</span>
+          </div>
+          <div class="source-detail-row">
+            <span class="source-detail-key">用户身份模式</span>
+            <span class="source-detail-val">
+              {{ identityModeLabel(detailRow.identityMode) }}
+              <span v-if="detailRow.identityMode === 'delegation-header'" class="hint">
+                （代表用户头：<span class="mono">{{ detailRow.onBehalfHeaderName || DEFAULT_ON_BEHALF_HEADER }}</span>）
+              </span>
+              <span v-else-if="detailRow.identityMode === 'shared-service-account'" class="source-detail-warn">该后台不区分用户</span>
+            </span>
+          </div>
+          <div v-if="detailRow.identityMode === 'per-user-token'" class="source-detail-row">
+            <span class="source-detail-key">连接凭证</span>
+            <span class="source-detail-val">
+              每用户令牌（不使用来源连接凭证；校验地址 <span class="mono">{{ detailRow.userTokenVerifyUrl || '未配置' }}</span>，请求头 <span class="mono">{{ detailRow.userTokenHeaderName || 'Authorization' }}</span>）
+            </span>
+          </div>
+          <div v-else class="source-detail-row">
+            <span class="source-detail-key">连接凭证</span>
+            <span class="source-detail-val">{{ credentialSummary(detailRow.invokeStrategyType, detailRow.invokePublicConfig, detailRow.invokeCredentialConfigured) }}</span>
+          </div>
+          <div v-if="detailRow.invokeCredentialError" class="source-detail-error">连接凭证异常：{{ detailRow.invokeCredentialError }}</div>
+          <div class="source-detail-row">
+            <span class="source-detail-key">契约拉取认证</span>
+            <span class="source-detail-val">
+              {{ fetchModeLabel(detailRow.contractFetchMode) }}
+              <span v-if="detailRow.contractFetchMode === 'dedicated'"> · 拉取凭证：{{ credentialSummary(detailRow.contractFetchStrategyType, detailRow.contractFetchPublicConfig, detailRow.contractFetchCredentialConfigured) }}</span>
+            </span>
+          </div>
+          <div v-if="detailRow.contractFetchCredentialError" class="source-detail-error">契约拉取凭证异常：{{ detailRow.contractFetchCredentialError }}</div>
+          <div v-if="detailRow.oauthClientError" class="source-detail-error">OAuth 客户端配置异常：{{ detailRow.oauthClientError }}</div>
+          <div v-if="detailRow.contractHash" class="source-detail-row">
+            <span class="source-detail-key">契约指纹</span>
+            <span class="source-detail-val mono source-hash">{{ detailRow.contractHash }}</span>
+          </div>
+          <div class="source-detail-row">
+            <span class="source-detail-key">最近时间</span>
+            <span class="source-detail-val">最近尝试 {{ formatWhen(detailRow.lastAttemptAt) }} · 最近成功 {{ formatWhen(detailRow.lastSuccessAt) }}</span>
+          </div>
+          <div v-if="detailRow.lastError" class="source-detail-error">最近错误：{{ detailRow.lastError }}</div>
+          <div v-if="detailRow.staleTools?.length" class="source-detail-row">
+            <span class="source-detail-key">软下线工具</span>
+            <span class="source-detail-val">
+              <el-tag v-for="t in detailRow.staleTools" :key="t" size="small" type="warning" style="margin:2px 4px 2px 0">{{ t }}</el-tag>
+            </span>
+          </div>
+          <div v-if="detailRow.breakingChanges?.length" class="source-detail-row">
+            <span class="source-detail-key">破坏性变更</span>
+            <span class="source-detail-val">
+              <div v-for="(b, i) in detailRow.breakingChanges" :key="i" class="source-break-item">{{ formatBreaking(b) }}</div>
+            </span>
+          </div>
+        </div>
+      </template>
+      <template #footer>
+        <el-button @click="detail.open = false">关闭</el-button>
+        <el-button v-if="detailRow" :loading="detailRow._syncing" @click="syncOne(detailRow)">立即对账</el-button>
+        <el-button v-if="detailRow" type="primary" @click="editFromDetail">编辑来源</el-button>
+      </template>
+    </el-drawer>
+
     <el-dialog v-model="result.open" title="对账结果" width="720px">
       <el-table :data="result.reports" max-height="420" empty-text="没有对账结果">
         <el-table-column prop="sourceKey" label="来源" min-width="130" />
@@ -301,8 +327,9 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { ArrowRight } from '@element-plus/icons-vue'
 import { request, formatWhen, buildQuery } from '../api/http'
 import CredentialFields from '../components/CredentialFields.vue'
 import { useServerList } from '../composables/useServerList'
@@ -341,6 +368,19 @@ const form = reactive({
   enabled: true, submitting: false
 })
 const result = reactive({ open: false, reports: [] })
+const detail = reactive({ open: false, sourceKey: '' })
+const detailRow = computed(() => pageRows.value.find(row => row.sourceKey === detail.sourceKey) || null)
+
+function openDetail(row) {
+  detail.sourceKey = row.sourceKey
+  detail.open = true
+}
+
+function editFromDetail() {
+  if (!detailRow.value) return
+  detail.open = false
+  openForm(detailRow.value)
+}
 
 watch(() => form.identityMode, mode => {
   if (mode === 'per-user-token' && form.contractFetchMode === 'reuse') {

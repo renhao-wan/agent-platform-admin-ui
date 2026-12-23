@@ -15,77 +15,94 @@
 
     <el-tabs v-model="activeTab">
       <el-tab-pane label="角色与权限" name="roles">
-        <div v-loading="loading" class="role-grid">
-          <div v-for="role in roles" :key="role.code" class="role-card">
+        <div v-loading="loading" class="rbac-layout">
+          <aside class="role-list" aria-label="角色列表">
+            <button v-for="role in roles" :key="role.code" type="button" class="role-item"
+                    :class="{ active: role.code === activeRoleCode }" @click="activeRoleCode = role.code">
+              <span class="role-item-top">
+                <span class="role-item-name">{{ role.name }}</span>
+                <span v-if="dirty(role)" class="role-dirty">未保存</span>
+              </span>
+              <span class="role-item-meta">
+                <span class="mono">{{ role.code }}</span>
+                <el-tag v-if="role.builtin" size="small" type="info" effect="plain">内置</el-tag>
+                <span class="role-item-users">{{ role.userCount }} 位用户</span>
+              </span>
+              <span v-if="role.description" class="role-item-desc">{{ role.description }}</span>
+            </button>
+            <div v-if="!loading && !roles.length" class="role-list-empty hint">暂无角色</div>
+          </aside>
+
+          <section v-if="activeRole" class="role-panel">
             <div class="role-head">
               <div class="role-title">
-                <span class="role-name">{{ role.name }}</span>
-                <span class="role-code mono">{{ role.code }}</span>
-                <el-tag v-if="role.builtin" size="small" type="info">内置</el-tag>
-                <span class="role-users">{{ role.userCount }} 位用户</span>
+                <span class="role-name">{{ activeRole.name }}</span>
+                <span class="role-code mono">{{ activeRole.code }}</span>
+                <el-tag v-if="activeRole.builtin" size="small" type="info">内置</el-tag>
+                <span class="role-users">{{ activeRole.userCount }} 位用户</span>
               </div>
               <div class="role-actions">
-                <span v-if="dirty(role)" class="role-dirty">未保存</span>
-                <el-button v-if="!role.builtin" size="small" @click="openEditRole(role)">编辑</el-button>
-                <el-button v-if="!role.builtin" size="small" type="danger" plain @click="removeRole(role)">删除</el-button>
-                <el-button type="primary" size="small" :loading="saving[role.code]"
-                           :disabled="!dirty(role)" @click="save(role.code)">保存</el-button>
+                <el-button v-if="!activeRole.builtin" size="small" @click="openEditRole(activeRole)">编辑</el-button>
+                <el-button v-if="!activeRole.builtin" size="small" type="danger" plain @click="removeRole(activeRole)">删除</el-button>
+                <el-button type="primary" size="small" :loading="saving[activeRole.code]"
+                           :disabled="!dirty(activeRole)" @click="save(activeRole.code)">保存</el-button>
               </div>
             </div>
-            <div v-if="role.description" class="role-desc">{{ role.description }}</div>
+            <div v-if="activeRole.description" class="role-desc">{{ activeRole.description }}</div>
 
-            <div v-if="hasWildcard(role.code)" class="perm-banner">
+            <div v-if="hasWildcard(activeRole.code)" class="perm-banner">
               <el-icon :size="14"><InfoFilled /></el-icon>
               <span>
-                <template v-if="wildcardCodes(role.code).includes('*')">
+                <template v-if="wildcardCodes(activeRole.code).includes('*')">
                   已授予全部权限（<span class="mono">*</span>），下方权限项已全部勾选并锁定。
                 </template>
                 <template v-else>
-                  包含通配权限（<span class="mono">{{ wildcardCodes(role.code).join('、') }}</span>），匹配项已自动勾选并锁定。
+                  包含通配权限（<span class="mono">{{ wildcardCodes(activeRole.code).join('、') }}</span>），匹配项已自动勾选并锁定。
                 </template>
                 移除通配权限后可逐项调整。
               </span>
             </div>
 
             <div class="perm-groups">
-              <div v-for="group in catalogGroups" :key="group.key" class="perm-group-wrap">
+              <section v-for="group in catalogGroups" :key="group.key" class="perm-group-card">
                 <div class="perm-group-title">
                   <span>{{ group.title }}</span>
-                  <span class="perm-group-count">{{ checkedCount(role, group) }}/{{ group.permissions.length }}</span>
+                  <span class="perm-group-count">{{ checkedCount(activeRole, group) }}/{{ group.permissions.length }}</span>
                   <el-tag v-if="group.key === 'stale'" size="small" type="warning" effect="plain">已失效</el-tag>
                 </div>
                 <div class="perm-items">
                   <el-checkbox
                     v-for="item in group.permissions"
                     :key="item.code"
-                    :model-value="isChecked(role, item.code)"
-                    :disabled="isCovered(role, item.code)"
-                    @change="value => togglePerm(role, item.code, value)"
+                    :model-value="isChecked(activeRole, item.code)"
+                    :disabled="isCovered(activeRole, item.code)"
+                    @change="value => togglePerm(activeRole, item.code, value)"
                   >
                     <span class="mono">{{ item.code }}</span>
                     <span v-if="item.name" class="perm-name">{{ item.name }}</span>
                     <span v-if="item.referencedByTools" class="perm-ref">{{ item.referencedByTools }} 个工具</span>
                   </el-checkbox>
                 </div>
-              </div>
+              </section>
             </div>
 
             <div class="role-foot">
               <div class="add-row">
-                <el-input v-model="custom[role.code]" size="small" placeholder="追加自定义权限码，如 booking:list 或 booking:*"
-                          @keyup.enter="addCustom(role.code)" />
-                <el-button size="small" @click="addCustom(role.code)">追加</el-button>
+                <el-input v-model="custom[activeRole.code]" size="small" placeholder="追加自定义权限码，如 booking:list 或 booking:*"
+                          @keyup.enter="addCustom(activeRole.code)" />
+                <el-button size="small" @click="addCustom(activeRole.code)">追加</el-button>
               </div>
-              <div v-if="extraCodes(role.code).length" class="perm-extra">
+              <div v-if="extraCodes(activeRole.code).length" class="perm-extra">
                 <span class="perm-extra-label">目录外 / 通配</span>
-                <el-tag v-for="code in extraCodes(role.code)" :key="code" size="small"
+                <el-tag v-for="code in extraCodes(activeRole.code)" :key="code" size="small"
                         :type="isWildcard(code) ? 'warning' : 'info'" effect="plain" closable
-                        @close="removeCode(role.code, code)">
+                        @close="removeCode(activeRole.code, code)">
                   <span class="mono">{{ code }}</span>
                 </el-tag>
               </div>
             </div>
-          </div>
+          </section>
+          <section v-else-if="!loading" class="role-panel role-panel-empty hint">请选择左侧角色查看并编辑权限</section>
         </div>
       </el-tab-pane>
 
@@ -156,6 +173,8 @@ const original = reactive({})
 const saving = reactive({})
 const custom = reactive({})
 const activeTab = ref('roles')
+const activeRoleCode = ref('')
+const activeRole = computed(() => roles.value.find(role => role.code === activeRoleCode.value) || null)
 
 const auditRows = ref([])
 const auditTotal = ref(0)
@@ -242,6 +261,9 @@ async function load() {
     ])
     roles.value = roleList || []
     catalogGroups.value = catalog?.groups || []
+    if (!roles.value.some(role => role.code === activeRoleCode.value)) {
+      activeRoleCode.value = roles.value[0]?.code || ''
+    }
     for (const role of roles.value) {
       const perms = Array.isArray(role.permissions) ? [...role.permissions] : []
       draft[role.code] = perms
@@ -311,10 +333,11 @@ async function submitRoleDialog() {
       })
       ElMessage.success('角色已更新')
     } else {
-      await request('/admin/rbac/roles', {
+      const created = await request('/admin/rbac/roles', {
         method: 'POST',
         body: { code: roleDialog.code.trim(), name: roleDialog.name.trim(), description: roleDialog.description }
       })
+      activeRoleCode.value = created?.code || roleDialog.code.trim()
       ElMessage.success('角色已创建')
     }
     roleDialog.open = false

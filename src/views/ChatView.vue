@@ -7,60 +7,90 @@
       </div>
     </div>
 
-    <div class="chat-layout">
-      <aside class="chat-side">
-        <div class="side-head">
-          <span class="side-heading">会话</span>
-          <el-button type="primary" size="small" :icon="Plus" :disabled="busy" @click="newChat">新建对话</el-button>
-        </div>
-
-        <div class="session-list-wrap">
-          <div v-if="sessionsError && !sessions.length" class="side-empty">
-            <div class="side-empty-title">加载历史会话失败</div>
-            <div class="hint">{{ sessionsError }}</div>
-            <el-button size="small" @click="loadSessions">重试</el-button>
-          </div>
-          <div v-else-if="!sessions.length" class="side-empty">
-            <div class="side-empty-title">暂无历史会话</div>
-            <div class="hint">发送第一条消息后，会话会自动保存在这里。</div>
-          </div>
-          <div v-else class="session-list">
-            <div v-for="s in sessions" :key="s.sessionKey" class="session-item"
-                 :class="{ active: s.sessionKey === sessionKey }" @click="openSession(s.sessionKey)">
-              <div style="min-width:0;flex:1">
-                <div class="t">{{ s.title || '新对话' }}</div>
-                <div class="d">{{ formatWhen(s.createdAt) }}</div>
-              </div>
-              <el-button text size="small" class="del-btn" :disabled="busy"
-                         aria-label="删除会话" @click.stop="removeSession(s.sessionKey)">
-                <el-icon><Delete /></el-icon>
+    <div class="chat-layout" :class="{ 'side-collapsed': sideCollapsed }">
+      <aside class="chat-side" :class="{ collapsed: sideCollapsed }">
+        <template v-if="!sideCollapsed">
+          <div class="side-head">
+            <span class="side-heading">会话</span>
+            <div class="side-head-actions">
+              <el-button text size="small" class="collapse-btn" aria-label="收起会话列表" title="收起会话列表"
+                         @click="setSideCollapsed(true)">
+                <el-icon><DArrowLeft /></el-icon>
               </el-button>
+              <el-button type="primary" size="small" :icon="Plus" :disabled="busy" @click="newChat">新建对话</el-button>
             </div>
           </div>
-        </div>
 
-        <div class="side-tools">
-          <button type="button" class="side-toggle" :aria-expanded="toolsOpen" @click="toolsOpen = !toolsOpen">
-            <span class="side-heading">可用工具</span>
-            <span class="side-count">{{ tools.length }}</span>
-            <el-icon class="chevron" :class="{ open: toolsOpen }"><ArrowDown /></el-icon>
-          </button>
-          <div v-if="toolsOpen" class="side-tools-body">
-            <div v-if="toolsError && !tools.length" class="hint">
-              加载工具失败：{{ toolsError }}
-              <el-button link type="primary" size="small" @click="loadTools">重试</el-button>
+          <div class="session-list-wrap">
+            <div v-if="sessionsError && !sessions.length" class="side-empty">
+              <div class="side-empty-title">加载历史会话失败</div>
+              <div class="hint">{{ sessionsError }}</div>
+              <el-button size="small" @click="loadSessions">重试</el-button>
             </div>
-            <div v-else-if="!tools.length" class="hint">暂无启用工具，请先在「契约来源」完成对账。</div>
-            <div v-else class="tool-list">
-              <div v-for="t in tools" :key="t.name" class="tool-card">
-                <div class="tool-name">
-                  <span class="mono">{{ t.name }}</span>
-                  <el-tag v-if="t.requiredPermission" size="small">{{ t.requiredPermission }}</el-tag>
+            <div v-else-if="!sessions.length" class="side-empty">
+              <div class="side-empty-title">暂无历史会话</div>
+              <div class="hint">发送第一条消息后，会话会自动保存在这里。</div>
+            </div>
+            <div v-else class="session-list">
+              <div v-for="s in sessions" :key="s.sessionKey" class="session-item"
+                   :class="{ active: s.sessionKey === sessionKey, editing: renamingKey === s.sessionKey }"
+                   @click="openSession(s.sessionKey)">
+                <div v-if="renamingKey === s.sessionKey" class="session-rename" @click.stop>
+                  <el-input v-model="renameValue" size="small" maxlength="60" placeholder="输入会话名称"
+                            @keyup.enter="submitRename(s)" @keyup.esc="cancelRename" @blur="submitRename(s)" />
                 </div>
-                <div class="tool-desc">{{ t.description }}</div>
+                <template v-else>
+                  <div class="session-text">
+                    <div class="t">{{ s.title || '新对话' }}</div>
+                    <div class="d">{{ formatWhen(s.createdAt) }}</div>
+                  </div>
+                  <el-button text size="small" class="item-btn" :disabled="busy"
+                             aria-label="重命名会话" title="重命名会话" @click.stop="startRename(s)">
+                    <el-icon><EditPen /></el-icon>
+                  </el-button>
+                  <el-button text size="small" class="item-btn del-btn" :disabled="busy"
+                             aria-label="删除会话" title="删除会话" @click.stop="removeSession(s.sessionKey)">
+                    <el-icon><Delete /></el-icon>
+                  </el-button>
+                </template>
               </div>
             </div>
           </div>
+
+          <div class="side-tools">
+            <button type="button" class="side-toggle" :aria-expanded="toolsOpen" @click="toolsOpen = !toolsOpen">
+              <span class="side-heading">可用工具</span>
+              <span class="side-count">{{ tools.length }}</span>
+              <el-icon class="chevron" :class="{ open: toolsOpen }"><ArrowDown /></el-icon>
+            </button>
+            <div v-if="toolsOpen" class="side-tools-body">
+              <div v-if="toolsError && !tools.length" class="hint">
+                加载工具失败：{{ toolsError }}
+                <el-button link type="primary" size="small" @click="loadTools">重试</el-button>
+              </div>
+              <div v-else-if="!tools.length" class="hint">暂无启用工具，请先在「契约来源」完成对账。</div>
+              <div v-else class="tool-list">
+                <div v-for="t in tools" :key="t.name" class="tool-card">
+                  <div class="tool-name">
+                    <span class="mono">{{ t.name }}</span>
+                    <el-tag v-if="t.requiredPermission" size="small">{{ t.requiredPermission }}</el-tag>
+                  </div>
+                  <div class="tool-desc">{{ t.description }}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <div v-else class="side-rail">
+          <button type="button" class="rail-btn" aria-label="展开会话列表" title="展开会话列表"
+                  @click="setSideCollapsed(false)">
+            <el-icon :size="15"><DArrowRight /></el-icon>
+          </button>
+          <button type="button" class="rail-btn primary" aria-label="新建对话" title="新建对话"
+                  :disabled="busy" @click="newChat">
+            <el-icon :size="14"><Plus /></el-icon>
+          </button>
         </div>
       </aside>
 
@@ -127,7 +157,7 @@
 import { computed, onMounted, reactive, ref, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowDown, CopyDocument, Delete, Plus } from '@element-plus/icons-vue'
+import { ArrowDown, CopyDocument, DArrowLeft, DArrowRight, Delete, EditPen, Plus } from '@element-plus/icons-vue'
 import BrandMark from '../components/BrandMark.vue'
 import { request, formatWhen } from '../api/http'
 import { auth, CHAT_SESSION_KEY, clearAuth } from '../stores/auth'
@@ -146,6 +176,10 @@ const usage = ref(null)
 const input = ref('')
 const busy = ref(false)
 const toolsOpen = ref(true)
+const SIDE_COLLAPSED_KEY = 'idt_chat_side_collapsed'
+const sideCollapsed = ref(localStorage.getItem(SIDE_COLLAPSED_KEY) === '1')
+const renamingKey = ref(null)
+const renameValue = ref('')
 const toolSteps = ref(0)
 const statusText = ref('空闲')
 const statusType = ref('info')
@@ -352,11 +386,60 @@ function newChat() {
   sessionStorage.removeItem(CHAT_SESSION_KEY)
   usage.value = null
   input.value = ''
+  cancelRename()
   resetTrace()
 }
 
+function setSideCollapsed(collapsed) {
+  sideCollapsed.value = collapsed
+  localStorage.setItem(SIDE_COLLAPSED_KEY, collapsed ? '1' : '0')
+}
+
+function startRename(session) {
+  if (busy.value) return
+  renamingKey.value = session.sessionKey
+  renameValue.value = session.title || ''
+  nextTick(() => {
+    const input = document.querySelector('.session-rename input')
+    if (input) {
+      input.focus()
+      input.select()
+    }
+  })
+}
+
+function cancelRename() {
+  renamingKey.value = null
+  renameValue.value = ''
+}
+
+async function submitRename(session) {
+  if (renamingKey.value !== session.sessionKey) return
+  const title = renameValue.value.replace(/\s+/g, ' ').trim()
+  renamingKey.value = null
+  renameValue.value = ''
+  if (!title) {
+    ElMessage.warning('会话名称不能为空')
+    return
+  }
+  if (title === (session.title || '')) return
+  const previous = session.title
+  session.title = title
+  try {
+    const updated = await request(`/api/v1/sessions/${encodeURIComponent(session.sessionKey)}`, {
+      method: 'PATCH',
+      body: { title }
+    })
+    if (updated?.title) session.title = updated.title
+    ElMessage.success('会话已重命名')
+  } catch (e) {
+    session.title = previous
+    ElMessage.error(e.message || '重命名失败')
+  }
+}
+
 async function openSession(key) {
-  if (busy.value || key === sessionKey.value) return
+  if (busy.value || key === sessionKey.value || renamingKey.value) return
   await loadSession(key)
 }
 
