@@ -124,14 +124,14 @@
         </div>
         <el-table v-loading="builtinLoading" :data="builtinRows" row-key="name"
                   :empty-text="builtinHasFilters ? '没有匹配的内置工具，试试清除筛选条件' : '暂无平台内置工具'">
-          <el-table-column label="工具名" min-width="200">
+          <el-table-column v-if="builtinVisible.name" label="工具名" min-width="200">
             <template #default="{ row }">
               <span class="mono">{{ row.name }}</span>
               <el-tag size="small" type="info" effect="plain" style="margin-left:6px">平台内置</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="description" label="描述" min-width="320" />
-          <el-table-column label="触发关键词（只读）" min-width="260">
+          <el-table-column v-if="builtinVisible.description" prop="description" label="描述" min-width="320" />
+          <el-table-column v-if="builtinVisible.keywords" label="触发关键词（只读）" min-width="260">
             <template #default="{ row }">
               <div v-if="row.selectionKeywords && row.selectionKeywords.length" class="keyword-tags">
                 <el-tag v-for="keyword in row.selectionKeywords" :key="keyword"
@@ -140,7 +140,7 @@
               <span v-else class="hint">—</span>
             </template>
           </el-table-column>
-          <el-table-column label="参数" width="110">
+          <el-table-column v-if="builtinVisible.params" label="参数" width="110">
             <template #default="{ row }">
               <el-tag v-if="row.parameters && row.parameters.length" size="small" effect="plain">
                 {{ row.parameters.length }} 个参数
@@ -148,13 +148,14 @@
               <span v-else class="hint">无参数</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="100">
+          <el-table-column v-if="builtinVisible.actions" label="操作" width="100">
             <template #default="{ row }">
               <el-button size="small" link type="primary" @click="openBuiltin(row)">查看详情</el-button>
             </template>
           </el-table-column>
         </el-table>
-        <div class="table-foot" style="justify-content:flex-end">
+        <div class="table-foot">
+          <ColumnSettings :columns="builtinColumns" :visible="builtinVisible" @reset="resetBuiltinColumns" />
           <el-pagination
             v-if="builtinTotal > 0"
             :current-page="builtinPage"
@@ -170,8 +171,8 @@
       </el-tab-pane>
     </el-tabs>
 
-    <el-dialog v-model="builtinDialogVisible" title="平台内置工具详情" width="680px">
-      <div v-if="viewingBuiltin">
+    <el-dialog v-model="builtinDialogVisible" title="平台内置工具详情" width="680px" top="8vh">
+      <div v-if="viewingBuiltin" class="builtin-detail-body">
         <el-descriptions :column="1" border>
           <el-descriptions-item label="工具名">
             <span class="mono">{{ viewingBuiltin.name }}</span>
@@ -292,6 +293,16 @@ const columns = [
 ]
 
 const { visible, reset: resetColumns } = useColumnPrefs('tools', columns)
+
+const builtinColumns = [
+  { key: 'name', label: '工具名', locked: true },
+  { key: 'description', label: '描述' },
+  { key: 'keywords', label: '触发关键词' },
+  { key: 'params', label: '参数' },
+  { key: 'actions', label: '操作', locked: true }
+]
+
+const { visible: builtinVisible, reset: resetBuiltinColumns } = useColumnPrefs('builtinTools', builtinColumns)
 
 const dialogVisible = ref(false)
 const saving = ref(false)
@@ -448,6 +459,11 @@ onMounted(async () => {
 .no-params {
   padding: 12px 0;
 }
+.builtin-detail-body {
+  max-height: 62vh;
+  overflow-y: auto;
+  padding-right: 6px;
+}
 .schema-code {
   margin: 0;
   padding: 12px;
@@ -457,5 +473,7 @@ onMounted(async () => {
   word-break: break-word;
   font-size: 12px;
   line-height: 1.6;
+  max-height: 240px;
+  overflow-y: auto;
 }
 </style>
