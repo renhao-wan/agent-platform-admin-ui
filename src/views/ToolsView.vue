@@ -1,169 +1,122 @@
 <template>
-  <div class="page-card">
+  <div class="page-card tools-page">
     <div class="page-head">
       <div>
         <h1>工具目录</h1>
-        <div class="sub">
-          业务工具由契约对账同步并支持启停与治理策略；平台内置工具由代码注册、只读展示，
-          按话术本地按需选择。两类工具共用统一列表与筛选分页，各自只展示本类型有意义的字段。
-        </div>
+        <div class="sub">统一查看已接入的业务工具与平台内置工具。业务工具可管理启停、权限要求与人工确认；平台内置工具由平台注册、只读。</div>
       </div>
-      <el-button @click="refreshAll">刷新</el-button>
+      <div>
+        <el-button :loading="loading" @click="refreshAll">刷新</el-button>
+      </div>
+    </div>
+
+    <div class="catalog-tabs" role="tablist" aria-label="工具类型">
+      <button
+        v-for="tab in typeTabs"
+        :key="tab.value"
+        type="button"
+        role="tab"
+        class="catalog-tab"
+        :class="{ 'is-active': filters.type === tab.value }"
+        :aria-selected="filters.type === tab.value"
+        @click="setType(tab.value)"
+      >
+        {{ tab.label }}
+      </button>
+    </div>
+
+    <div class="catalog-toolbar">
+      <el-input
+        v-model="filters.keyword"
+        :placeholder="searchPlaceholder"
+        clearable
+        class="catalog-search"
+      />
+      <template v-if="showBusinessFilters">
+        <el-select v-model="filters.sourceKey" placeholder="全部来源" clearable style="width:168px">
+          <el-option label="全部来源" value="" />
+          <el-option v-for="key in sourceKeys" :key="key" :label="key" :value="key" />
+        </el-select>
+        <el-select v-model="filters.state" placeholder="全部状态" clearable style="width:140px">
+          <el-option label="全部状态" value="" />
+          <el-option label="已启用" value="enabled" />
+          <el-option label="未启用" value="disabled" />
+          <el-option label="契约已移除" value="stale" />
+        </el-select>
+      </template>
+      <span class="catalog-count">共 <b>{{ total }}</b> 个工具</span>
     </div>
 
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
 
-    <div class="toolbar">
-      <el-input v-model="filters.keyword" placeholder="按工具名 / 描述 / 来源 / 触发关键词过滤" clearable style="width:300px" />
-      <el-select v-model="filters.type" placeholder="全部类型" style="width:140px" @change="onTypeChange">
-        <el-option label="全部类型" value="" />
-        <el-option label="业务工具" value="business" />
-        <el-option label="平台内置" value="builtin" />
-      </el-select>
-      <el-select v-model="filters.sourceKey" placeholder="全部来源" clearable style="width:190px"
-                 :disabled="filters.type === 'builtin'">
-        <el-option label="全部来源" value="" />
-        <el-option v-for="s in sourceKeys" :key="s" :label="s" :value="s" />
-      </el-select>
-      <el-select v-model="filters.state" placeholder="全部状态" clearable style="width:160px"
-                 :disabled="filters.type === 'builtin'">
-        <el-option label="全部状态" value="" />
-        <el-option label="已启用" value="enabled" />
-        <el-option label="未启用" value="disabled" />
-        <el-option label="契约已移除" value="stale" />
-      </el-select>
-      <span class="hint">共 {{ total }} 个工具</span>
-    </div>
-
-    <el-table v-loading="loading" :data="pageRows" row-key="_rowKey"
-              :empty-text="hasFilters ? '没有匹配的工具，试试清除筛选条件' : '暂无工具，请先到「契约来源」完成一次对账'">
-      <el-table-column v-if="show('name')" label="工具名" min-width="210">
+    <el-table v-loading="loading" :data="pageRows" row-key="_rowKey" :empty-text="emptyText">
+      <el-table-column v-if="show('name')" label="工具" width="220">
         <template #default="{ row }">
-          <span class="mono">{{ row.name }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column v-if="show('origin')" label="类型" width="96">
-        <template #default="{ row }">
-          <el-tag size="small" :type="row.origin === 'builtin' ? 'info' : ''" effect="plain">
-            {{ row.origin === 'builtin' ? '平台内置' : '业务工具' }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column v-if="show('description')" prop="description" label="描述（模型据此选工具）" min-width="240" show-overflow-tooltip />
-      <el-table-column v-if="show('params')" label="参数" width="100">
-        <template #default="{ row }">
-          <el-tag v-if="row.parameters && row.parameters.length" size="small" effect="plain">
-            {{ row.parameters.length }} 个参数
-          </el-tag>
-          <span v-else class="hint">无参数</span>
-        </template>
-      </el-table-column>
-      <el-table-column v-if="show('summary')" label="摘要" min-width="230">
-        <template #default="{ row }">
-          <template v-if="row.origin === 'business'">
-            <span>{{ row.business.sourceKey }}</span>
-            <el-tag v-if="sourceIdentity[row.business.sourceKey] === 'shared-service-account'"
-                    size="small" type="warning" style="margin-left:6px"
-                    title="共享服务账号：该后台不区分用户，调用记录记在共享账号名下">
-              共享账号
-            </el-tag>
-            <el-tag size="small" :type="row.business.enabled ? 'success' : 'info'"
-                    effect="plain" style="margin-left:6px">
-              {{ !row.business.present ? '契约已移除' : (row.business.enabled ? '已启用' : '未启用') }}
-            </el-tag>
-          </template>
-          <template v-else>
-            <div v-if="row.builtin.triggerKeywords && row.builtin.triggerKeywords.length"
-                 class="keyword-tags" :title="row.builtin.triggerKeywords.join('、')">
-              <el-tag v-for="keyword in row.builtin.triggerKeywords.slice(0, 3)" :key="keyword"
-                      size="small" effect="plain">{{ keyword }}</el-tag>
-              <span v-if="row.builtin.triggerKeywords.length > 3" class="hint">
-                +{{ row.builtin.triggerKeywords.length - 3 }}
-              </span>
-            </div>
-            <span v-else class="hint">—</span>
-          </template>
-        </template>
-      </el-table-column>
-
-      <!-- 业务工具专属列 -->
-      <el-table-column v-if="show('http')" label="HTTP" min-width="180" show-overflow-tooltip>
-        <template #default="{ row }">
-          <el-tag size="small" type="info" style="margin-right:6px">{{ row.business.httpMethod }}</el-tag>
-          <span class="mono" style="font-size:12px">{{ row.business.urlTemplate }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column v-if="show('sourceKey')" label="来源" width="190">
-        <template #default="{ row }">
-          <span>{{ row.business.sourceKey }}</span>
-          <el-tag v-if="sourceIdentity[row.business.sourceKey] === 'shared-service-account'"
-                  size="small" type="warning" style="margin-left:6px"
-                  title="共享服务账号：该后台不区分用户，调用记录记在共享账号名下">
-            共享账号
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column v-if="show('requiredPermission')" label="权限要求" min-width="180">
-        <template #default="{ row }">
-          <div v-if="row.business.requiredPermission" class="policy-cell">
-            <el-tag size="small">{{ row.business.requiredPermission }}</el-tag>
-            <el-tag size="small" :type="row.business.permissionOverridden ? 'warning' : 'info'" effect="plain">
-              {{ row.business.permissionOverridden ? '管理员' : '契约' }}
-            </el-tag>
+          <div class="tool-identity">
+            <span class="mono tool-name" :title="row.name">{{ row.name }}</span>
+            <span class="tool-origin">
+              {{ isBusinessRow(row) ? `业务工具 · ${row.business.sourceKey}` : '平台内置 · 只读' }}
+            </span>
           </div>
-          <span v-else class="hint">无（全员可用）</span>
         </template>
       </el-table-column>
-      <el-table-column v-if="show('requireConfirm')" label="人工确认" width="130">
+      <el-table-column v-if="show('description')" prop="description" label="描述" min-width="240" show-overflow-tooltip />
+      <el-table-column v-if="show('policy')" label="权限与确认" width="184">
         <template #default="{ row }">
-          <div v-if="row.business.requireConfirm" class="policy-cell">
-            <el-tag size="small" type="danger">需要</el-tag>
-            <el-tag size="small" :type="row.business.confirmOverridden ? 'warning' : 'info'" effect="plain">
-              {{ row.business.confirmOverridden ? '管理员' : '契约' }}
-            </el-tag>
+          <div v-if="isBusinessRow(row) && row.business.present" class="policy-tags">
+            <span
+              v-if="row.business.requiredPermission"
+              class="policy-chip"
+              :title="`${row.business.requiredPermission}（${row.business.permissionOverridden ? '管理员设置' : '契约声明'}）`"
+            >{{ row.business.requiredPermission }}</span>
+            <span
+              v-if="row.business.requireConfirm"
+              class="policy-chip policy-chip-confirm"
+              :title="row.business.confirmOverridden ? '需要人工确认（管理员设置）' : '需要人工确认（契约声明）'"
+            >需确认</span>
+            <span v-if="!row.business.requiredPermission && !row.business.requireConfirm" class="cell-none">无</span>
           </div>
-          <span v-else class="hint">不需要</span>
+          <span v-else-if="isBusinessRow(row)" class="cell-none">—</span>
+          <span v-else class="cell-dash">—</span>
         </template>
       </el-table-column>
-      <el-table-column v-if="show('flags')" label="标记" width="110">
+      <el-table-column v-if="show('enabled')" label="启用" width="64">
         <template #default="{ row }">
-          <el-tag v-if="!row.business.present" size="small" type="info">契约已移除</el-tag>
-          <span v-else class="hint">—</span>
+          <el-switch
+            v-if="isBusinessRow(row) && row.business.present"
+            :model-value="row.business.enabled"
+            :loading="row._busy"
+            @change="value => toggle(row, value)"
+          />
+          <span v-else class="cell-dash">—</span>
         </template>
       </el-table-column>
-      <el-table-column v-if="show('enabled')" label="启用" width="90">
+      <el-table-column v-if="show('updatedAt')" label="更新时间" width="144">
         <template #default="{ row }">
-          <el-switch :model-value="row.business.enabled" :loading="row._busy"
-                     :disabled="!row.business.present" @change="val => toggle(row, val)" />
+          <span :class="{ 'cell-dash': !isBusinessRow(row) }">
+            {{ isBusinessRow(row) ? formatWhen(row.business.updatedAt) : '—' }}
+          </span>
         </template>
       </el-table-column>
-
-      <!-- 内置工具专属列 -->
-      <el-table-column v-if="show('keywords')" label="触发关键词（只读）" min-width="240">
+      <el-table-column v-if="show('actions')" label="操作" width="120" fixed="right">
         <template #default="{ row }">
-          <div v-if="row.builtin.triggerKeywords && row.builtin.triggerKeywords.length"
-               class="keyword-tags" :title="row.builtin.triggerKeywords.join('、')">
-            <el-tag v-for="keyword in row.builtin.triggerKeywords" :key="keyword"
-                    size="small" effect="plain">{{ keyword }}</el-tag>
+          <div class="row-actions">
+            <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
+            <el-button
+              v-if="isBusinessRow(row)"
+              link
+              type="primary"
+              size="small"
+              :disabled="!row.business.present"
+              @click="openPolicy(row)"
+            >治理策略</el-button>
           </div>
-          <span v-else class="hint">—</span>
         </template>
-      </el-table-column>
-
-      <el-table-column v-if="show('actions')" label="操作" width="150">
-        <template #default="{ row }">
-          <el-button size="small" link type="primary" @click="openDetail(row)">详情</el-button>
-          <el-button v-if="row.origin === 'business'" size="small" link type="primary"
-                     :disabled="!row.business.present" @click="openPolicy(row)">治理策略</el-button>
-        </template>
-      </el-table-column>
-      <el-table-column v-if="show('updatedAt')" label="更新时间" width="160">
-        <template #default="{ row }">{{ formatWhen(row.business.updatedAt) }}</template>
       </el-table-column>
     </el-table>
 
     <div class="table-foot">
-      <ColumnSettings :columns="activeColumns" :visible="visible" @reset="resetColumns" />
+      <ColumnSettings :columns="columns" :visible="visible" @reset="resetColumns" />
       <el-pagination
         v-if="total > 0"
         :current-page="page"
@@ -177,132 +130,160 @@
       />
     </div>
 
-    <el-dialog v-model="detailVisible" title="工具详情" width="700px" top="8vh">
+    <el-dialog v-model="detailVisible" width="min(720px, 94vw)" top="7vh">
+      <template #header>
+        <div v-if="viewingTool" class="detail-head">
+          <div class="detail-title-line">
+            <span class="mono detail-name">{{ viewingTool.name }}</span>
+            <span class="origin-kind">{{ isBusinessRow(viewingTool) ? '业务工具' : '平台内置' }}</span>
+            <span v-if="isBusinessRow(viewingTool)" class="status-mark" :class="statusOf(viewingTool).tone">
+              {{ statusOf(viewingTool).label }}
+            </span>
+          </div>
+          <p class="detail-desc">{{ viewingTool.description || '暂无描述' }}</p>
+        </div>
+      </template>
+
       <div v-if="viewingTool" class="tool-detail-body">
-        <el-descriptions :column="1" border>
-          <el-descriptions-item label="工具名">
-            <span class="mono">{{ viewingTool.name }}</span>
-            <el-tag size="small" :type="viewingTool.origin === 'builtin' ? 'info' : ''"
-                    effect="plain" style="margin-left:6px">
-              {{ viewingTool.origin === 'builtin' ? '平台内置' : '业务工具' }}
-            </el-tag>
-          </el-descriptions-item>
-          <el-descriptions-item label="描述">{{ viewingTool.description || '—' }}</el-descriptions-item>
-          <template v-if="viewingTool.business">
-            <el-descriptions-item label="来源">
-              <span>{{ viewingTool.business.sourceKey || '—' }}</span>
-              <el-tag v-if="sourceIdentity[viewingTool.business.sourceKey] === 'shared-service-account'"
-                      size="small" type="warning" style="margin-left:6px">共享账号</el-tag>
-            </el-descriptions-item>
-            <el-descriptions-item label="HTTP">
-              <el-tag size="small" type="info" style="margin-right:6px">{{ viewingTool.business.httpMethod }}</el-tag>
-              <span class="mono" style="font-size:12px">{{ viewingTool.business.urlTemplate }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="权限要求">
+        <dl v-if="isBusinessRow(viewingTool)" class="detail-facts">
+          <div class="fact">
+            <dt>来源</dt>
+            <dd>
+              <span class="mono">{{ viewingTool.business.sourceKey }}</span>
+              <span v-if="sourceIdentity[viewingTool.business.sourceKey] === 'shared-service-account'" class="meta-note">
+                共享服务账号
+              </span>
+            </dd>
+          </div>
+          <div class="fact">
+            <dt>更新时间</dt>
+            <dd>{{ formatWhen(viewingTool.business.updatedAt) }}</dd>
+          </div>
+          <div class="fact wide">
+            <dt>HTTP</dt>
+            <dd>
+              <span class="http-method">{{ viewingTool.business.httpMethod }}</span>
+              <span class="mono http-url">{{ viewingTool.business.urlTemplate }}</span>
+            </dd>
+          </div>
+          <div class="fact">
+            <dt>权限要求</dt>
+            <dd>
               <template v-if="viewingTool.business.requiredPermission">
-                <el-tag size="small">{{ viewingTool.business.requiredPermission }}</el-tag>
-                <el-tag size="small" :type="viewingTool.business.permissionOverridden ? 'warning' : 'info'"
-                        effect="plain" style="margin-left:6px">
-                  {{ viewingTool.business.permissionOverridden ? '管理员设置' : '契约声明' }}
-                </el-tag>
+                <span class="policy-chip">{{ viewingTool.business.requiredPermission }}</span>
+                <span class="meta-note">{{ viewingTool.business.permissionOverridden ? '管理员设置' : '契约声明' }}</span>
               </template>
-              <span v-else class="hint">无（全员可用）</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="人工确认">
-              <template v-if="viewingTool.business.requireConfirm">
-                <el-tag size="small" type="danger">需要</el-tag>
-                <el-tag size="small" :type="viewingTool.business.confirmOverridden ? 'warning' : 'info'"
-                        effect="plain" style="margin-left:6px">
-                  {{ viewingTool.business.confirmOverridden ? '管理员设置' : '契约声明' }}
-                </el-tag>
-              </template>
-              <span v-else class="hint">不需要</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="状态">
-              <el-tag v-if="!viewingTool.business.present" size="small" type="info">契约已移除</el-tag>
-              <el-tag v-else-if="viewingTool.business.enabled" size="small" type="success">已启用</el-tag>
-              <el-tag v-else size="small" type="info">未启用</el-tag>
-            </el-descriptions-item>
-          </template>
-          <template v-else-if="viewingTool.builtin">
-            <el-descriptions-item label="触发关键词（只读）">
-              <div v-if="viewingTool.builtin.triggerKeywords && viewingTool.builtin.triggerKeywords.length"
-                   class="keyword-tags">
-                <el-tag v-for="keyword in viewingTool.builtin.triggerKeywords" :key="keyword"
-                        size="small" effect="plain">{{ keyword }}</el-tag>
+              <span v-else>无（全员可用）</span>
+            </dd>
+          </div>
+          <div class="fact">
+            <dt>人工确认</dt>
+            <dd>
+              <span>{{ viewingTool.business.requireConfirm ? '需要人工确认' : '不需要人工确认' }}</span>
+              <span class="meta-note">{{ viewingTool.business.confirmOverridden ? '管理员设置' : '契约声明' }}</span>
+            </dd>
+          </div>
+          <div class="fact wide">
+            <dt>启用状态</dt>
+            <dd>
+              <span>{{ viewingTool.business.enabled ? '已启用，模型可见并可调用' : '未启用，对模型不可见' }}</span>
+            </dd>
+          </div>
+        </dl>
+        <dl v-else class="detail-facts">
+          <div class="fact">
+            <dt>类型</dt>
+            <dd>平台内置工具</dd>
+          </div>
+          <div class="fact">
+            <dt>执行</dt>
+            <dd>平台进程内只读执行，不经过业务系统</dd>
+          </div>
+          <div class="fact wide">
+            <dt>治理</dt>
+            <dd>无来源凭证、权限要求与人工确认</dd>
+          </div>
+        </dl>
+
+        <section class="detail-section">
+          <div class="section-head">
+            <h3>输入参数</h3>
+            <span class="section-count">{{ viewingTool.parameters?.length || 0 }} 个</span>
+          </div>
+          <div v-if="viewingTool.parameters && viewingTool.parameters.length" class="param-list">
+            <div v-for="param in viewingTool.parameters" :key="param.name" class="param-row">
+              <div class="param-main">
+                <span class="mono param-name">{{ param.name }}</span>
+                <span class="param-type">{{ param.type || 'any' }}</span>
+                <span v-if="param.required" class="param-required">必填</span>
+                <span v-else class="meta-note">可选</span>
               </div>
-              <span v-else class="hint">—</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="选择方式">按话术本地按需选择，不常驻模型上下文</el-descriptions-item>
-          </template>
-        </el-descriptions>
-        <div class="detail-section-title">输入参数</div>
-        <el-table v-if="viewingTool.parameters && viewingTool.parameters.length"
-                  :data="viewingTool.parameters" size="small" border>
-          <el-table-column label="参数名" width="140">
-            <template #default="{ row }"><span class="mono">{{ row.name }}</span></template>
-          </el-table-column>
-          <el-table-column prop="type" label="类型" width="90" />
-          <el-table-column label="必填" width="78">
-            <template #default="{ row }">
-              <el-tag v-if="row.required" size="small" type="warning" effect="plain">必填</el-tag>
-              <span v-else class="hint">可选</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="说明" min-width="260">
-            <template #default="{ row }">
-              <span>{{ row.description || '—' }}</span>
-              <div v-if="row.enumValues && row.enumValues.length" class="hint" style="margin-top:4px">
-                可选值：<span class="mono">{{ row.enumValues.join(' / ') }}</span>
+              <div class="param-desc">{{ param.description || '—' }}</div>
+              <div v-if="param.enumValues && param.enumValues.length" class="param-enum">
+                可选值：<span class="mono">{{ param.enumValues.join(' / ') }}</span>
               </div>
-            </template>
-          </el-table-column>
-        </el-table>
-        <div v-else class="hint no-params">该工具无需输入参数。</div>
-        <el-collapse style="margin-top:14px">
-          <el-collapse-item title="查看原始 Schema（只读）" name="schema">
+            </div>
+          </div>
+          <div v-else class="empty-inline">该工具无需输入参数。</div>
+        </section>
+
+        <el-collapse v-if="viewingTool.prettySchema" style="margin-top:14px">
+          <el-collapse-item title="原始输入 Schema" name="schema">
             <pre class="schema-code mono">{{ viewingTool.prettySchema }}</pre>
           </el-collapse-item>
         </el-collapse>
       </div>
+
       <template #footer>
         <el-button @click="detailVisible = false">关闭</el-button>
       </template>
     </el-dialog>
 
     <el-dialog v-model="dialogVisible" title="治理策略" width="560px" :close-on-click-modal="false">
-      <el-form v-if="editing" label-width="110px">
+      <el-form v-if="editing" label-width="96px">
         <el-form-item label="工具">
           <span class="mono">{{ editing.name }}</span>
         </el-form-item>
         <el-form-item label="启用">
-          <el-switch v-model="form.enabled" />
-          <span class="hint" style="margin-left:10px">启用后模型才能看到并调用该工具</span>
+          <div>
+            <el-switch v-model="form.enabled" />
+            <div class="policy-hint">启用后，该工具会进入模型可调用的工具清单。</div>
+          </div>
         </el-form-item>
         <el-form-item label="权限要求">
-          <div style="width:100%">
+          <div class="policy-field">
             <el-radio-group v-model="form.permissionMode">
               <el-radio value="contract">跟随契约</el-radio>
               <el-radio value="manual">管理员设置</el-radio>
             </el-radio-group>
-            <div class="hint" style="margin-top:6px">
+            <div class="policy-hint">
               契约声明：{{ editing.business.contractRequiredPermission || '未声明（全员可用）' }}
             </div>
-            <el-input v-if="form.permissionMode === 'manual'" v-model="form.requiredPermission"
-                      placeholder="留空表示所有登录用户可用" clearable style="margin-top:8px" />
+            <el-input
+              v-if="form.permissionMode === 'manual'"
+              v-model="form.requiredPermission"
+              placeholder="留空表示所有登录用户可用"
+              clearable
+              style="margin-top:8px"
+            />
           </div>
         </el-form-item>
         <el-form-item label="人工确认">
-          <div style="width:100%">
+          <div class="policy-field">
             <el-radio-group v-model="form.confirmMode">
               <el-radio value="contract">跟随契约</el-radio>
               <el-radio value="manual">管理员设置</el-radio>
             </el-radio-group>
-            <div class="hint" style="margin-top:6px">
+            <div class="policy-hint">
               契约声明：{{ editing.business.contractRequireConfirm ? '需要人工确认' : '不需要人工确认' }}
             </div>
-            <el-switch v-if="form.confirmMode === 'manual'" v-model="form.requireConfirm"
-                       active-text="需要人工确认" inactive-text="不需要" style="margin-top:8px" />
+            <el-switch
+              v-if="form.confirmMode === 'manual'"
+              v-model="form.requireConfirm"
+              active-text="需要人工确认"
+              inactive-text="不需要"
+              style="margin-top:8px"
+            />
           </div>
         </el-form-item>
       </el-form>
@@ -327,33 +308,21 @@ const sourceKeys = ref([])
 const detailVisible = ref(false)
 const viewingTool = ref(null)
 
-const columnDefs = [
-  { key: 'name', label: '工具名', locked: true },
-  { key: 'origin', label: '类型' },
-  { key: 'description', label: '描述' },
-  { key: 'params', label: '参数' },
-  { key: 'summary', label: '摘要' },
-  { key: 'keywords', label: '触发关键词' },
-  { key: 'http', label: 'HTTP' },
-  { key: 'sourceKey', label: '来源' },
-  { key: 'requiredPermission', label: '权限要求' },
-  { key: 'requireConfirm', label: '人工确认' },
-  { key: 'flags', label: '标记' },
-  { key: 'enabled', label: '启用', locked: true },
-  { key: 'actions', label: '操作', locked: true },
-  { key: 'updatedAt', label: '更新时间' }
+const typeTabs = [
+  { value: 'all', label: '全部工具' },
+  { value: 'business', label: '业务工具' },
+  { value: 'builtin', label: '平台内置' },
 ]
-const columnByKey = Object.fromEntries(columnDefs.map(col => [col.key, col]))
-const columnsFor = keys => keys.map(key => columnByKey[key])
 
-const allColumns = columnsFor(['name', 'origin', 'description', 'params', 'summary', 'actions'])
-const businessColumns = columnsFor([
-  'name', 'description', 'http', 'sourceKey', 'requiredPermission',
-  'requireConfirm', 'flags', 'enabled', 'actions', 'updatedAt'
-])
-const builtinColumns = columnsFor(['name', 'description', 'keywords', 'params', 'actions'])
-
-const { visible, reset: resetColumns } = useColumnPrefs('tools', columnDefs)
+const columns = [
+  { key: 'name', label: '工具', locked: true },
+  { key: 'description', label: '描述' },
+  { key: 'policy', label: '权限与确认' },
+  { key: 'enabled', label: '启用', locked: true },
+  { key: 'updatedAt', label: '更新时间' },
+  { key: 'actions', label: '操作', locked: true },
+]
+const { visible, reset: resetColumns } = useColumnPrefs('tools', columns)
 
 const dialogVisible = ref(false)
 const saving = ref(false)
@@ -368,17 +337,17 @@ const form = reactive({
 
 const {
   rows: pageRows, total, page, pageSize, loading, error: loadError,
-  filters, hasFilters, load, changePage, changePageSize
+  filters, load, changePage, changePageSize
 } = useServerList(
   query => request(`/admin/tools${buildQuery({
     page: query.page,
     size: query.size,
     keyword: query.keyword,
-    type: query.type,
+    type: query.type === 'all' ? '' : query.type,
     sourceKey: query.sourceKey,
     state: query.state
   })}`),
-  { keyword: '', type: '', sourceKey: '', state: '' },
+  { type: 'all', keyword: '', sourceKey: '', state: '' },
   {
     mapRow: tool => ({
       ...tool,
@@ -390,19 +359,37 @@ const {
   }
 )
 
-const activeColumns = computed(() => {
-  if (filters.type === 'business') return businessColumns
-  if (filters.type === 'builtin') return builtinColumns
-  return allColumns
+const showBusinessFilters = computed(() => filters.type === 'business')
+const searchPlaceholder = computed(() =>
+  filters.type === 'builtin' ? '搜索工具名或描述' : '搜索工具名、描述或来源'
+)
+const hasActiveFilters = computed(() => Boolean(filters.keyword || filters.sourceKey || filters.state))
+const emptyText = computed(() => {
+  if (hasActiveFilters.value) return '没有匹配的工具，试试清除搜索或筛选条件'
+  if (filters.type === 'business') return '暂无业务工具，请先到「契约来源」完成对账'
+  if (filters.type === 'builtin') return '暂无平台内置工具'
+  return '暂无可用工具'
 })
-const activeKeys = computed(() => new Set(activeColumns.value.map(col => col.key)))
 
 function show(key) {
-  return activeKeys.value.has(key) && visible[key]
+  return visible[key]
 }
 
-function onTypeChange(value) {
-  if (value === 'builtin') {
+function isBusinessRow(row) {
+  return row.origin === 'business' && Boolean(row.business)
+}
+
+function statusOf(row) {
+  if (!row.business.present) return { label: '契约已移除', tone: 'muted' }
+  return row.business.enabled
+    ? { label: '已启用', tone: 'positive' }
+    : { label: '未启用', tone: 'muted' }
+}
+
+function setType(value) {
+  if (filters.type === value) return
+  filters.type = value
+  if (value !== 'business') {
     filters.sourceKey = ''
     filters.state = ''
   }
@@ -422,12 +409,13 @@ function openDetail(row) {
 }
 
 async function toggle(row, enabled) {
-  if (row.origin !== 'business' || !row.business?.present) return
+  if (!isBusinessRow(row) || !row.business.present) return
   if (!enabled) {
     try {
       await ElMessageBox.confirm(
         `停用工具 ${row.name} 后，模型清单与调用都会立即移除它。确认停用？`,
-        '停用工具', { type: 'warning', confirmButtonText: '停用', cancelButtonText: '取消' }
+        '停用工具',
+        { type: 'warning', confirmButtonText: '停用', cancelButtonText: '取消' }
       )
     } catch (_) {
       return
@@ -446,7 +434,7 @@ async function toggle(row, enabled) {
 }
 
 function openPolicy(row) {
-  if (row.origin !== 'business' || !row.business?.present) return
+  if (!isBusinessRow(row) || !row.business.present) return
   editing.value = row
   form.enabled = !!row.business.enabled
   form.permissionMode = row.business.permissionOverridden ? 'manual' : 'contract'
@@ -485,61 +473,441 @@ async function loadSourceIdentity() {
     const data = await request('/admin/sources?size=100')
     const map = {}
     const keys = []
-    for (const s of data?.items || []) {
-      keys.push(s.sourceKey)
-      if (s.sourceKey && s.identityMode) map[s.sourceKey] = s.identityMode
+    for (const source of data?.items || []) {
+      keys.push(source.sourceKey)
+      if (source.sourceKey && source.identityMode) map[source.sourceKey] = source.identityMode
     }
     sourceKeys.value = keys.sort()
     sourceIdentity.value = map
   } catch (_) {
-    // 来源身份标注是辅助信息，加载失败不影响工具目录
+    // 来源身份是详情中的辅助信息，加载失败不影响工具目录
   }
 }
 
 async function refreshAll() {
-  await load()
+  await Promise.all([load(), loadSourceIdentity()])
 }
 
-onMounted(async () => {
-  await Promise.all([load(), loadSourceIdentity()])
-})
+onMounted(refreshAll)
 </script>
 
 <style scoped>
-.policy-cell {
+.catalog-tabs {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 26px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
 }
-.keyword-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+
+.catalog-tab {
+  position: relative;
+  flex: none;
+  padding: 7px 0 11px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+  transition: color 0.15s ease;
 }
-.detail-section-title {
-  margin: 16px 0 8px;
-  font-size: 13px;
+
+.catalog-tab:hover {
+  color: var(--text);
+}
+
+.catalog-tab.is-active {
+  color: var(--text);
   font-weight: 600;
 }
-.no-params {
-  padding: 12px 0;
+
+.catalog-tab.is-active::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text);
 }
+
+.catalog-tab:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.catalog-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.catalog-search {
+  width: 300px;
+}
+
+.catalog-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.catalog-count b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tool-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tool-name {
+  display: block;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-origin {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.policy-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.policy-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 112px;
+  height: 20px;
+  padding: 0 6px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--pill-accent-bg);
+  color: var(--pill-accent-ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.policy-chip-confirm {
+  background: var(--pill-warning-bg);
+  box-shadow: inset 0 0 0 1px var(--pill-warning-border);
+  color: var(--pill-warning-ink);
+  font-family: var(--font);
+}
+
+.cell-none {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.cell-dash {
+  color: var(--faint);
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.row-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+
+.detail-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-right: 28px;
+}
+
+.origin-kind {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--pill-neutral-bg);
+  color: var(--pill-neutral-ink);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.detail-name {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+  word-break: break-all;
+}
+
+.status-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.status-mark::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.55;
+}
+
+.status-mark.positive {
+  color: var(--positive);
+}
+
+.status-mark.positive::before {
+  opacity: 1;
+}
+
+.detail-desc {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+
 .tool-detail-body {
-  max-height: 62vh;
+  max-height: 64vh;
+  padding-right: 4px;
   overflow-y: auto;
-  padding-right: 6px;
 }
+
+.detail-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+  margin: 0 0 18px;
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  min-width: 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.fact.wide {
+  grid-column: 1 / -1;
+}
+
+.fact dt {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.fact dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.meta-note {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.http-method {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--pill-neutral-bg);
+  color: var(--pill-neutral-ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.http-url {
+  min-width: 0;
+  color: var(--text-soft);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.detail-section {
+  margin-top: 2px;
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.section-head h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.section-count {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.param-list {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+.param-row {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.param-row:last-child {
+  border-bottom: 0;
+}
+
+.param-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.param-name {
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.param-type {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.param-required {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--pill-warning-bg);
+  box-shadow: inset 0 0 0 1px var(--pill-warning-border);
+  color: var(--pill-warning-ink);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.param-desc {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.param-enum {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.empty-inline {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .schema-code {
+  max-height: 240px;
   margin: 0;
   padding: 12px;
-  background: var(--el-fill-color-light);
+  overflow-y: auto;
   border-radius: 6px;
-  white-space: pre-wrap;
-  word-break: break-word;
+  background: var(--el-fill-color-light);
   font-size: 12px;
   line-height: 1.6;
-  max-height: 240px;
-  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.policy-field {
+  width: 100%;
+}
+
+.policy-hint {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+@media (max-width: 760px) {
+  .catalog-search {
+    width: 100%;
+  }
+
+  .catalog-count {
+    margin-left: 0;
+  }
+
+  .detail-facts {
+    grid-template-columns: 1fr;
+  }
+
+  .fact.wide {
+    grid-column: auto;
+  }
 }
 </style>
