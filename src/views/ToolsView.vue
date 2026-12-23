@@ -60,7 +60,11 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column v-if="show('description')" prop="description" label="描述" min-width="240" show-overflow-tooltip />
+      <el-table-column v-if="show('description')" label="描述" min-width="240">
+        <template #default="{ row }">
+          <span class="cell-ellipsis">{{ row.description || '—' }}</span>
+        </template>
+      </el-table-column>
       <el-table-column v-if="show('policy')" label="权限与确认" width="184">
         <template #default="{ row }">
           <div v-if="isBusinessRow(row) && row.business.present" class="policy-tags">
@@ -77,7 +81,7 @@
             <span v-if="!row.business.requiredPermission && !row.business.requireConfirm" class="cell-none">无</span>
           </div>
           <span v-else-if="isBusinessRow(row)" class="cell-none">—</span>
-          <span v-else class="cell-dash">—</span>
+          <span v-else class="cell-none">无</span>
         </template>
       </el-table-column>
       <el-table-column v-if="show('enabled')" label="启用" width="64">
@@ -88,14 +92,13 @@
             :loading="row._busy"
             @change="value => toggle(row, value)"
           />
+          <el-switch v-else-if="!isBusinessRow(row)" :model-value="true" disabled />
           <span v-else class="cell-dash">—</span>
         </template>
       </el-table-column>
       <el-table-column v-if="show('updatedAt')" label="更新时间" width="144">
         <template #default="{ row }">
-          <span :class="{ 'cell-dash': !isBusinessRow(row) }">
-            {{ isBusinessRow(row) ? formatWhen(row.business.updatedAt) : '—' }}
-          </span>
+          <span>{{ formatWhen(row.updatedAt) }}</span>
         </template>
       </el-table-column>
       <el-table-column v-if="show('actions')" label="操作" width="120" fixed="right">
@@ -139,6 +142,7 @@
             <span v-if="isBusinessRow(viewingTool)" class="status-mark" :class="statusOf(viewingTool).tone">
               {{ statusOf(viewingTool).label }}
             </span>
+            <span v-else class="status-mark positive">已启用</span>
           </div>
           <p class="detail-desc">{{ viewingTool.description || '暂无描述' }}</p>
         </div>
@@ -157,7 +161,7 @@
           </div>
           <div class="fact">
             <dt>更新时间</dt>
-            <dd>{{ formatWhen(viewingTool.business.updatedAt) }}</dd>
+            <dd>{{ formatWhen(viewingTool.updatedAt) }}</dd>
           </div>
           <div class="fact wide">
             <dt>HTTP</dt>
@@ -196,12 +200,27 @@
             <dd>平台内置工具</dd>
           </div>
           <div class="fact">
+            <dt>更新时间</dt>
+            <dd>
+              <span>{{ formatWhen(viewingTool.updatedAt) }}</span>
+              <span class="meta-note">随平台服务启动</span>
+            </dd>
+          </div>
+          <div class="fact wide">
             <dt>执行</dt>
             <dd>平台进程内只读执行，不经过业务系统</dd>
           </div>
+          <div class="fact">
+            <dt>启用状态</dt>
+            <dd>已启用，模型可见并可调用（只读）</dd>
+          </div>
+          <div class="fact">
+            <dt>人工确认</dt>
+            <dd>不需要人工确认</dd>
+          </div>
           <div class="fact wide">
-            <dt>治理</dt>
-            <dd>无来源凭证、权限要求与人工确认</dd>
+            <dt>权限要求</dt>
+            <dd>无（全员可用）</dd>
           </div>
         </dl>
 
@@ -620,6 +639,13 @@ onMounted(refreshAll)
   box-shadow: inset 0 0 0 1px var(--pill-warning-border);
   color: var(--pill-warning-ink);
   font-family: var(--font);
+}
+
+.cell-ellipsis {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cell-none {
