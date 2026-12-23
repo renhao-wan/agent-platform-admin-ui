@@ -3,14 +3,16 @@
     <div class="page-head">
       <div>
         <h1>工具目录</h1>
-        <div class="sub">接口事实由业务系统契约对账同步；启用、权限要求和人工确认是管理员治理策略，契约同步不会覆盖。</div>
+        <div class="sub">业务工具由接口契约对账同步并支持管理员治理；平台内置工具由代码注册，只读展示。</div>
       </div>
-      <el-button @click="load">刷新</el-button>
+      <el-button @click="refreshAll">刷新</el-button>
     </div>
 
-    <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
+    <el-tabs v-model="activeTab">
+      <el-tab-pane label="业务工具" name="business">
+        <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
 
-    <div class="toolbar">
+        <div class="toolbar">
       <el-input v-model="filters.keyword" placeholder="按工具名 / 描述 / 来源过滤" clearable style="width:280px" />
       <el-select v-model="filters.sourceKey" placeholder="全部来源" clearable style="width:200px">
         <el-option label="全部来源" value="" />
@@ -108,7 +110,46 @@
         @current-change="changePage"
         @size-change="changePageSize"
       />
-    </div>
+        </div>
+      </el-tab-pane>
+
+      <el-tab-pane label="平台内置工具" name="builtin">
+        <el-alert
+          title="平台内置工具按当前话术本地按需选择，未命中不会进入本轮模型上下文；此处只读展示，不提供启停、删除或权限/确认配置。"
+          type="info" show-icon :closable="false" style="margin-bottom:12px" />
+        <el-alert v-if="builtinError" :title="builtinError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
+        <div class="toolbar">
+          <span class="hint">共 {{ builtinTools.length }} 个内置工具</span>
+        </div>
+        <el-table v-loading="builtinLoading" :data="builtinTools" row-key="name"
+                  empty-text="暂无平台内置工具">
+          <el-table-column type="expand">
+            <template #default="{ row }">
+              <div class="schema-wrap">
+                <div class="hint" style="margin-bottom:6px">输入参数 Schema（只读）</div>
+                <pre class="schema-code mono">{{ row.inputSchema }}</pre>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="工具名" width="220">
+            <template #default="{ row }">
+              <span class="mono">{{ row.name }}</span>
+              <el-tag size="small" type="info" effect="plain" style="margin-left:6px">平台内置</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="description" label="描述" min-width="320" />
+          <el-table-column label="触发关键词（只读）" min-width="260">
+            <template #default="{ row }">
+              <div v-if="row.selectionKeywords && row.selectionKeywords.length" class="keyword-tags">
+                <el-tag v-for="keyword in row.selectionKeywords" :key="keyword"
+                        size="small" effect="plain">{{ keyword }}</el-tag>
+              </div>
+              <span v-else class="hint">—</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-tab-pane>
+    </el-tabs>
 
     <el-dialog v-model="dialogVisible" title="治理策略" width="560px" :close-on-click-modal="false">
       <el-form v-if="editing" label-width="110px">
@@ -164,6 +205,10 @@ import ColumnSettings from '../components/ColumnSettings.vue'
 
 const sourceIdentity = ref({})
 const sourceKeys = ref([])
+const activeTab = ref('business')
+const builtinTools = ref([])
+const builtinLoading = ref(false)
+const builtinError = ref('')
 
 const columns = [
   { key: 'name', label: '工具名', locked: true },
@@ -279,8 +324,25 @@ async function loadSourceIdentity() {
   }
 }
 
+async function loadBuiltin() {
+  builtinLoading.value = true
+  builtinError.value = ''
+  try {
+    const data = await request('/admin/tools/builtin')
+    builtinTools.value = Array.isArray(data) ? data : []
+  } catch (e) {
+    builtinError.value = e.message || '加载内置工具失败'
+  } finally {
+    builtinLoading.value = false
+  }
+}
+
+async function refreshAll() {
+  await Promise.all([load(), loadBuiltin()])
+}
+
 onMounted(async () => {
-  await Promise.all([load(), loadSourceIdentity()])
+  await Promise.all([load(), loadSourceIdentity(), loadBuiltin()])
 })
 </script>
 
@@ -290,5 +352,23 @@ onMounted(async () => {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+.keyword-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.schema-wrap {
+  padding: 8px 16px 12px 48px;
+}
+.schema-code {
+  margin: 0;
+  padding: 12px;
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  line-height: 1.6;
 }
 </style>
