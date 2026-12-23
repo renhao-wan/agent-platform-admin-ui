@@ -3,22 +3,30 @@
     <div class="page-head">
       <div>
         <h1>工具目录</h1>
-        <div class="sub">业务工具由接口契约对账同步并支持管理员治理；平台内置工具由代码注册，只读展示。</div>
+        <div class="sub">
+          统一展示业务工具与平台内置工具：业务工具由契约对账同步，支持启停与治理策略；
+          平台内置工具只读展示，按话术本地按需选择，不会常驻模型上下文。
+        </div>
       </div>
       <el-button @click="refreshAll">刷新</el-button>
     </div>
 
-    <el-tabs v-model="activeTab">
-      <el-tab-pane label="业务工具" name="business">
-        <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
+    <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
 
-        <div class="toolbar">
-      <el-input v-model="filters.keyword" placeholder="按工具名 / 描述 / 来源过滤" clearable style="width:280px" />
-      <el-select v-model="filters.sourceKey" placeholder="全部来源" clearable style="width:200px">
+    <div class="toolbar">
+      <el-input v-model="filters.keyword" placeholder="按工具名 / 描述 / 来源 / 触发关键词过滤" clearable style="width:300px" />
+      <el-select v-model="filters.type" placeholder="全部类型" style="width:140px" @change="onTypeChange">
+        <el-option label="全部类型" value="" />
+        <el-option label="业务工具" value="business" />
+        <el-option label="平台内置" value="builtin" />
+      </el-select>
+      <el-select v-model="filters.sourceKey" placeholder="全部来源" clearable style="width:190px"
+                 :disabled="filters.type === 'builtin'">
         <el-option label="全部来源" value="" />
         <el-option v-for="s in sourceKeys" :key="s" :label="s" :value="s" />
       </el-select>
-      <el-select v-model="filters.state" placeholder="全部状态" clearable style="width:160px">
+      <el-select v-model="filters.state" placeholder="全部状态" clearable style="width:160px"
+                 :disabled="filters.type === 'builtin'">
         <el-option label="全部状态" value="" />
         <el-option label="已启用" value="enabled" />
         <el-option label="未启用" value="disabled" />
@@ -27,69 +35,109 @@
       <span class="hint">共 {{ total }} 个工具</span>
     </div>
 
-    <el-table v-loading="loading" :data="pageRows"
+    <el-table v-loading="loading" :data="pageRows" row-key="_rowKey"
               :empty-text="hasFilters ? '没有匹配的工具，试试清除筛选条件' : '暂无工具，请先到「契约来源」完成一次对账'">
-      <el-table-column v-if="visible.name" label="工具名" min-width="200">
+      <el-table-column v-if="visible.name" label="工具名" min-width="210">
         <template #default="{ row }">
           <span class="mono">{{ row.name }}</span>
         </template>
       </el-table-column>
-      <el-table-column v-if="visible.description" prop="description" label="描述（模型据此选工具）" min-width="240" show-overflow-tooltip />
-      <el-table-column v-if="visible.http" label="HTTP" min-width="180" show-overflow-tooltip>
+      <el-table-column v-if="visible.origin" label="类型" width="96">
         <template #default="{ row }">
-          <el-tag size="small" type="info" style="margin-right:6px">{{ row.httpMethod }}</el-tag>
-          <span class="mono" style="font-size:12px">{{ row.urlTemplate }}</span>
+          <el-tag size="small" :type="row.origin === 'builtin' ? 'info' : ''" effect="plain">
+            {{ row.origin === 'builtin' ? '平台内置' : '业务工具' }}
+          </el-tag>
         </template>
       </el-table-column>
-      <el-table-column v-if="visible.sourceKey" prop="sourceKey" label="来源" width="190">
+      <el-table-column v-if="visible.description" prop="description" label="描述（模型据此选工具）" min-width="240" show-overflow-tooltip />
+      <el-table-column v-if="visible.sourceKey" label="来源" width="190">
         <template #default="{ row }">
-          <span>{{ row.sourceKey }}</span>
-          <el-tag v-if="sourceIdentity[row.sourceKey] === 'shared-service-account'"
-                  size="small" type="warning" style="margin-left:6px"
-                  title="共享服务账号：该后台不区分用户，调用记录记在共享账号名下">
-            共享账号
+          <template v-if="row.origin === 'business'">
+            <span>{{ row.sourceKey }}</span>
+            <el-tag v-if="sourceIdentity[row.sourceKey] === 'shared-service-account'"
+                    size="small" type="warning" style="margin-left:6px"
+                    title="共享服务账号：该后台不区分用户，调用记录记在共享账号名下">
+              共享账号
+            </el-tag>
+          </template>
+          <span v-else class="hint">平台内置</span>
+        </template>
+      </el-table-column>
+      <el-table-column v-if="visible.keywords" label="触发关键词（只读）" min-width="220">
+        <template #default="{ row }">
+          <div v-if="row.triggerKeywords && row.triggerKeywords.length" class="keyword-tags"
+               :title="row.triggerKeywords.join('、')">
+            <el-tag v-for="keyword in row.triggerKeywords.slice(0, 3)" :key="keyword"
+                    size="small" effect="plain">{{ keyword }}</el-tag>
+            <span v-if="row.triggerKeywords.length > 3" class="hint">+{{ row.triggerKeywords.length - 3 }}</span>
+          </div>
+          <span v-else class="hint">—</span>
+        </template>
+      </el-table-column>
+      <el-table-column v-if="visible.params" label="参数" width="100">
+        <template #default="{ row }">
+          <el-tag v-if="row.parameters && row.parameters.length" size="small" effect="plain">
+            {{ row.parameters.length }} 个参数
           </el-tag>
+          <span v-else class="hint">无参数</span>
+        </template>
+      </el-table-column>
+      <el-table-column v-if="visible.http" label="HTTP" min-width="180" show-overflow-tooltip>
+        <template #default="{ row }">
+          <template v-if="row.origin === 'business'">
+            <el-tag size="small" type="info" style="margin-right:6px">{{ row.httpMethod }}</el-tag>
+            <span class="mono" style="font-size:12px">{{ row.urlTemplate }}</span>
+          </template>
+          <span v-else class="hint">—</span>
         </template>
       </el-table-column>
       <el-table-column v-if="visible.requiredPermission" label="权限要求" min-width="180">
         <template #default="{ row }">
-          <div v-if="row.requiredPermission" class="policy-cell">
-            <el-tag size="small">{{ row.requiredPermission }}</el-tag>
-            <el-tag size="small" :type="row.permissionOverridden ? 'warning' : 'info'" effect="plain">
-              {{ row.permissionOverridden ? '管理员' : '契约' }}
-            </el-tag>
-          </div>
-          <span v-else class="hint">无（全员可用）</span>
+          <template v-if="row.origin === 'business'">
+            <div v-if="row.requiredPermission" class="policy-cell">
+              <el-tag size="small">{{ row.requiredPermission }}</el-tag>
+              <el-tag size="small" :type="row.permissionOverridden ? 'warning' : 'info'" effect="plain">
+                {{ row.permissionOverridden ? '管理员' : '契约' }}
+              </el-tag>
+            </div>
+            <span v-else class="hint">无（全员可用）</span>
+          </template>
+          <span v-else class="hint">仅本人 / 当前会话</span>
         </template>
       </el-table-column>
       <el-table-column v-if="visible.requireConfirm" label="人工确认" width="130">
         <template #default="{ row }">
-          <div v-if="row.requireConfirm" class="policy-cell">
-            <el-tag size="small" type="danger">需要</el-tag>
-            <el-tag size="small" :type="row.confirmOverridden ? 'warning' : 'info'" effect="plain">
-              {{ row.confirmOverridden ? '管理员' : '契约' }}
-            </el-tag>
-          </div>
-          <span v-else class="hint">不需要</span>
+          <template v-if="row.origin === 'business'">
+            <div v-if="row.requireConfirm" class="policy-cell">
+              <el-tag size="small" type="danger">需要</el-tag>
+              <el-tag size="small" :type="row.confirmOverridden ? 'warning' : 'info'" effect="plain">
+                {{ row.confirmOverridden ? '管理员' : '契约' }}
+              </el-tag>
+            </div>
+            <span v-else class="hint">不需要</span>
+          </template>
+          <span v-else class="hint">—</span>
         </template>
       </el-table-column>
       <el-table-column v-if="visible.flags" label="标记" width="110">
         <template #default="{ row }">
-          <el-tag v-if="!row.present" size="small" type="info">契约已移除</el-tag>
+          <el-tag v-if="row.origin === 'business' && !row.present" size="small" type="info">契约已移除</el-tag>
+          <el-tag v-else-if="row.origin === 'builtin'" size="small" type="info" effect="plain">只读</el-tag>
           <span v-else class="hint">—</span>
         </template>
       </el-table-column>
       <el-table-column v-if="visible.enabled" label="启用" width="90">
         <template #default="{ row }">
-          <el-switch :model-value="row.enabled" :loading="row._busy" :disabled="!row.present"
-                     @change="val => toggle(row, val)" />
+          <el-switch v-if="row.origin === 'business'" :model-value="row.enabled"
+                     :loading="row._busy" :disabled="!row.present" @change="val => toggle(row, val)" />
+          <el-tag v-else size="small" type="info" effect="plain" title="内置工具按话术按需选择，不常驻上下文">按需</el-tag>
         </template>
       </el-table-column>
-      <el-table-column v-if="visible.actions" label="操作" width="90">
+      <el-table-column v-if="visible.actions" label="操作" width="150">
         <template #default="{ row }">
-          <el-button size="small" link type="primary" :disabled="!row.present" @click="openPolicy(row)">
-            治理策略
-          </el-button>
+          <el-button size="small" link type="primary" @click="openDetail(row)">详情</el-button>
+          <el-button v-if="row.origin === 'business'" size="small" link type="primary"
+                     :disabled="!row.present" @click="openPolicy(row)">治理策略</el-button>
         </template>
       </el-table-column>
       <el-table-column v-if="visible.updatedAt" label="更新时间" width="160">
@@ -110,86 +158,62 @@
         @current-change="changePage"
         @size-change="changePageSize"
       />
-        </div>
-      </el-tab-pane>
+    </div>
 
-      <el-tab-pane label="平台内置工具" name="builtin">
-        <el-alert
-          title="平台内置工具按当前话术本地按需选择，未命中不会进入本轮模型上下文；此处只读展示，不提供启停、删除或权限/确认配置。"
-          type="info" show-icon :closable="false" style="margin-bottom:12px" />
-        <el-alert v-if="builtinError" :title="builtinError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
-        <div class="toolbar">
-          <el-input v-model="builtinFilters.keyword" placeholder="按工具名 / 描述 / 触发关键词过滤" clearable style="width:280px" />
-          <span class="hint">共 {{ builtinTotal }} 个内置工具</span>
-        </div>
-        <el-table v-loading="builtinLoading" :data="builtinRows" row-key="name"
-                  :empty-text="builtinHasFilters ? '没有匹配的内置工具，试试清除筛选条件' : '暂无平台内置工具'">
-          <el-table-column v-if="builtinVisible.name" label="工具名" min-width="200">
-            <template #default="{ row }">
-              <span class="mono">{{ row.name }}</span>
-              <el-tag size="small" type="info" effect="plain" style="margin-left:6px">平台内置</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column v-if="builtinVisible.description" prop="description" label="描述" min-width="320" />
-          <el-table-column v-if="builtinVisible.keywords" label="触发关键词（只读）" min-width="260">
-            <template #default="{ row }">
-              <div v-if="row.selectionKeywords && row.selectionKeywords.length" class="keyword-tags">
-                <el-tag v-for="keyword in row.selectionKeywords" :key="keyword"
-                        size="small" effect="plain">{{ keyword }}</el-tag>
-              </div>
-              <span v-else class="hint">—</span>
-            </template>
-          </el-table-column>
-          <el-table-column v-if="builtinVisible.params" label="参数" width="110">
-            <template #default="{ row }">
-              <el-tag v-if="row.parameters && row.parameters.length" size="small" effect="plain">
-                {{ row.parameters.length }} 个参数
-              </el-tag>
-              <span v-else class="hint">无参数</span>
-            </template>
-          </el-table-column>
-          <el-table-column v-if="builtinVisible.actions" label="操作" width="100">
-            <template #default="{ row }">
-              <el-button size="small" link type="primary" @click="openBuiltin(row)">查看详情</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-        <div class="table-foot">
-          <ColumnSettings :columns="builtinColumns" :visible="builtinVisible" @reset="resetBuiltinColumns" />
-          <el-pagination
-            v-if="builtinTotal > 0"
-            :current-page="builtinPage"
-            :page-size="builtinPageSize"
-            :page-sizes="[10, 20, 50, 100]"
-            :total="builtinTotal"
-            layout="total, sizes, prev, pager, next"
-            hide-on-single-page
-            @current-change="changeBuiltinPage"
-            @size-change="changeBuiltinPageSize"
-          />
-        </div>
-      </el-tab-pane>
-    </el-tabs>
-
-    <el-dialog v-model="builtinDialogVisible" title="平台内置工具详情" width="680px" top="8vh">
-      <div v-if="viewingBuiltin" class="builtin-detail-body">
+    <el-dialog v-model="detailVisible" title="工具详情" width="700px" top="8vh">
+      <div v-if="viewingTool" class="tool-detail-body">
         <el-descriptions :column="1" border>
           <el-descriptions-item label="工具名">
-            <span class="mono">{{ viewingBuiltin.name }}</span>
-            <el-tag size="small" type="info" effect="plain" style="margin-left:6px">平台内置</el-tag>
+            <span class="mono">{{ viewingTool.name }}</span>
+            <el-tag size="small" :type="viewingTool.origin === 'builtin' ? 'info' : ''"
+                    effect="plain" style="margin-left:6px">
+              {{ viewingTool.origin === 'builtin' ? '平台内置' : '业务工具' }}
+            </el-tag>
           </el-descriptions-item>
-          <el-descriptions-item label="描述">{{ viewingBuiltin.description }}</el-descriptions-item>
+          <el-descriptions-item label="描述">{{ viewingTool.description || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="来源">
+            <template v-if="viewingTool.origin === 'business'">
+              <span>{{ viewingTool.sourceKey || '—' }}</span>
+              <el-tag v-if="sourceIdentity[viewingTool.sourceKey] === 'shared-service-account'"
+                      size="small" type="warning" style="margin-left:6px">共享账号</el-tag>
+            </template>
+            <span v-else class="hint">平台内置（代码注册，只读）</span>
+          </el-descriptions-item>
+          <el-descriptions-item v-if="viewingTool.origin === 'business'" label="HTTP">
+            <el-tag size="small" type="info" style="margin-right:6px">{{ viewingTool.httpMethod }}</el-tag>
+            <span class="mono" style="font-size:12px">{{ viewingTool.urlTemplate }}</span>
+          </el-descriptions-item>
           <el-descriptions-item label="触发关键词">
-            <div v-if="viewingBuiltin.selectionKeywords && viewingBuiltin.selectionKeywords.length" class="keyword-tags">
-              <el-tag v-for="keyword in viewingBuiltin.selectionKeywords" :key="keyword"
+            <div v-if="viewingTool.triggerKeywords && viewingTool.triggerKeywords.length" class="keyword-tags">
+              <el-tag v-for="keyword in viewingTool.triggerKeywords" :key="keyword"
                       size="small" effect="plain">{{ keyword }}</el-tag>
             </div>
             <span v-else class="hint">—</span>
           </el-descriptions-item>
+          <el-descriptions-item v-if="viewingTool.origin === 'business'" label="权限要求">
+            <template v-if="viewingTool.requiredPermission">
+              <el-tag size="small">{{ viewingTool.requiredPermission }}</el-tag>
+              <el-tag size="small" :type="viewingTool.permissionOverridden ? 'warning' : 'info'"
+                      effect="plain" style="margin-left:6px">
+                {{ viewingTool.permissionOverridden ? '管理员设置' : '契约声明' }}
+              </el-tag>
+            </template>
+            <span v-else class="hint">无（全员可用）</span>
+          </el-descriptions-item>
+          <el-descriptions-item v-if="viewingTool.origin === 'business'" label="人工确认">
+            <template v-if="viewingTool.requireConfirm">
+              <el-tag size="small" type="danger">需要</el-tag>
+              <el-tag size="small" :type="viewingTool.confirmOverridden ? 'warning' : 'info'"
+                      effect="plain" style="margin-left:6px">
+                {{ viewingTool.confirmOverridden ? '管理员设置' : '契约声明' }}
+              </el-tag>
+            </template>
+            <span v-else class="hint">不需要</span>
+          </el-descriptions-item>
         </el-descriptions>
         <div class="detail-section-title">输入参数</div>
-        <el-table v-if="viewingBuiltin.parameters && viewingBuiltin.parameters.length"
-                  :data="viewingBuiltin.parameters" size="small" border>
+        <el-table v-if="viewingTool.parameters && viewingTool.parameters.length"
+                  :data="viewingTool.parameters" size="small" border>
           <el-table-column label="参数名" width="140">
             <template #default="{ row }"><span class="mono">{{ row.name }}</span></template>
           </el-table-column>
@@ -212,12 +236,12 @@
         <div v-else class="hint no-params">该工具无需输入参数。</div>
         <el-collapse style="margin-top:14px">
           <el-collapse-item title="查看原始 Schema（只读）" name="schema">
-            <pre class="schema-code mono">{{ viewingBuiltin.prettySchema }}</pre>
+            <pre class="schema-code mono">{{ viewingTool.prettySchema }}</pre>
           </el-collapse-item>
         </el-collapse>
       </div>
       <template #footer>
-        <el-button @click="builtinDialogVisible = false">关闭</el-button>
+        <el-button @click="detailVisible = false">关闭</el-button>
       </template>
     </el-dialog>
 
@@ -275,15 +299,17 @@ import ColumnSettings from '../components/ColumnSettings.vue'
 
 const sourceIdentity = ref({})
 const sourceKeys = ref([])
-const activeTab = ref('business')
-const builtinDialogVisible = ref(false)
-const viewingBuiltin = ref(null)
+const detailVisible = ref(false)
+const viewingTool = ref(null)
 
 const columns = [
   { key: 'name', label: '工具名', locked: true },
+  { key: 'origin', label: '类型' },
   { key: 'description', label: '描述' },
-  { key: 'http', label: 'HTTP' },
   { key: 'sourceKey', label: '来源' },
+  { key: 'keywords', label: '触发关键词' },
+  { key: 'params', label: '参数' },
+  { key: 'http', label: 'HTTP' },
   { key: 'requiredPermission', label: '权限要求' },
   { key: 'requireConfirm', label: '人工确认' },
   { key: 'flags', label: '标记' },
@@ -293,16 +319,6 @@ const columns = [
 ]
 
 const { visible, reset: resetColumns } = useColumnPrefs('tools', columns)
-
-const builtinColumns = [
-  { key: 'name', label: '工具名', locked: true },
-  { key: 'description', label: '描述' },
-  { key: 'keywords', label: '触发关键词' },
-  { key: 'params', label: '参数' },
-  { key: 'actions', label: '操作', locked: true }
-]
-
-const { visible: builtinVisible, reset: resetBuiltinColumns } = useColumnPrefs('builtinTools', builtinColumns)
 
 const dialogVisible = ref(false)
 const saving = ref(false)
@@ -323,26 +339,28 @@ const {
     page: query.page,
     size: query.size,
     keyword: query.keyword,
+    type: query.type,
     sourceKey: query.sourceKey,
     state: query.state
   })}`),
-  { keyword: '', sourceKey: '', state: '' },
-  { mapRow: t => ({ ...t, _busy: false }), errorMessage: '加载工具失败' }
+  { keyword: '', type: '', sourceKey: '', state: '' },
+  {
+    mapRow: t => ({
+      ...t,
+      _busy: false,
+      _rowKey: `${t.origin}:${t.name}`,
+      prettySchema: formatSchema(t.inputSchema)
+    }),
+    errorMessage: '加载工具失败'
+  }
 )
 
-const {
-  rows: builtinRows, total: builtinTotal, page: builtinPage, pageSize: builtinPageSize,
-  loading: builtinLoading, error: builtinError, filters: builtinFilters, hasFilters: builtinHasFilters,
-  load: loadBuiltin, changePage: changeBuiltinPage, changePageSize: changeBuiltinPageSize
-} = useServerList(
-  query => request(`/admin/tools/builtin${buildQuery({
-    page: query.page,
-    size: query.size,
-    keyword: query.keyword
-  })}`),
-  { keyword: '' },
-  { mapRow: tool => ({ ...tool, prettySchema: formatSchema(tool.inputSchema) }), errorMessage: '加载内置工具失败' }
-)
+function onTypeChange(value) {
+  if (value === 'builtin') {
+    filters.sourceKey = ''
+    filters.state = ''
+  }
+}
 
 function formatSchema(schema) {
   try {
@@ -352,12 +370,13 @@ function formatSchema(schema) {
   }
 }
 
-function openBuiltin(row) {
-  viewingBuiltin.value = row
-  builtinDialogVisible.value = true
+function openDetail(row) {
+  viewingTool.value = row
+  detailVisible.value = true
 }
 
 async function toggle(row, enabled) {
+  if (row.origin !== 'business' || !row.present) return
   if (!enabled) {
     try {
       await ElMessageBox.confirm(
@@ -381,6 +400,7 @@ async function toggle(row, enabled) {
 }
 
 function openPolicy(row) {
+  if (row.origin !== 'business' || !row.present) return
   editing.value = row
   form.enabled = !!row.enabled
   form.permissionMode = row.permissionOverridden ? 'manual' : 'contract'
@@ -431,11 +451,11 @@ async function loadSourceIdentity() {
 }
 
 async function refreshAll() {
-  await Promise.all([load(), loadBuiltin()])
+  await load()
 }
 
 onMounted(async () => {
-  await Promise.all([load(), loadSourceIdentity(), loadBuiltin()])
+  await Promise.all([load(), loadSourceIdentity()])
 })
 </script>
 
@@ -459,7 +479,7 @@ onMounted(async () => {
 .no-params {
   padding: 12px 0;
 }
-.builtin-detail-body {
+.tool-detail-body {
   max-height: 62vh;
   overflow-y: auto;
   padding-right: 6px;
