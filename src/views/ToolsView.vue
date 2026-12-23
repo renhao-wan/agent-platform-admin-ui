@@ -170,6 +170,17 @@
               <span class="mono http-url">{{ viewingTool.business.urlTemplate }}</span>
             </dd>
           </div>
+          <div class="fact wide">
+            <dt>接口身份</dt>
+            <dd>
+              <span class="mono">{{ viewingTool.business.operationKey || '—' }}</span>
+              <span class="meta-note">稳定身份，不随操作名变化</span>
+            </dd>
+          </div>
+          <div v-if="viewingTool.business.operationId" class="fact wide">
+            <dt>契约操作名</dt>
+            <dd><span class="mono">{{ viewingTool.business.operationId }}</span></dd>
+          </div>
           <div class="fact">
             <dt>权限要求</dt>
             <dd>
@@ -380,7 +391,7 @@ const {
 
 const showBusinessFilters = computed(() => filters.type === 'business')
 const searchPlaceholder = computed(() =>
-  filters.type === 'builtin' ? '搜索工具名或描述' : '搜索工具名、描述或来源'
+  filters.type === 'builtin' ? '搜索工具名或描述' : '搜索工具名、描述、来源或接口'
 )
 const hasActiveFilters = computed(() => Boolean(filters.keyword || filters.sourceKey || filters.state))
 const emptyText = computed(() => {
