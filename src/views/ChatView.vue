@@ -160,8 +160,8 @@ function nowTime() {
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
 }
 
-function makeNode(type, label, content, { tagType = 'info', meta = '', error = false } = {}) {
-  return { type, label, content: content == null ? '' : String(content), tagType, meta, time: nowTime(), error }
+function makeNode(type, label, content, { tagType = 'info', meta = '', error = false, time = nowTime() } = {}) {
+  return { type, label, content: content == null ? '' : String(content), tagType, meta, time, error }
 }
 
 function setStatus(text, type = 'info') {
@@ -252,7 +252,7 @@ function applyEvent(name, data) {
       if (last && last.type === 'answer' && last.streaming) {
         last.content += content
       } else {
-        nodes.value.push({ ...makeNode('answer', '最终回答', content, { tagType: 'success' }), streaming: true })
+        nodes.value.push({ ...makeNode('answer', '回答', content, { tagType: 'success' }), streaming: true })
       }
       setStatus('已生成回答', 'success')
       break
@@ -367,10 +367,11 @@ async function loadSession(key) {
     sessionKey.value = key
     sessionStorage.setItem(CHAT_SESSION_KEY, key)
     for (const m of messages || []) {
+      const time = formatWhen(m.createdAt)
       if (m.role === 'USER') {
-        nodes.value.push(makeNode('user', `用户 · ${formatWhen(m.createdAt)}`, m.content || '', { tagType: 'primary' }))
+        nodes.value.push(makeNode('user', '用户', m.content || '', { tagType: 'primary', time }))
       } else if (m.role === 'ASSISTANT') {
-        nodes.value.push(makeNode('answer', `历史回答 · ${formatWhen(m.createdAt)}`, m.content || '', { tagType: 'success' }))
+        nodes.value.push(makeNode('answer', '回答', m.content || '', { tagType: 'success', time }))
       }
     }
     await refreshUsage()

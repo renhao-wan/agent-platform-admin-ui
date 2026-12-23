@@ -36,90 +36,115 @@
               :empty-text="hasFilters ? '没有匹配的来源，试试清除筛选条件' : '还没有登记契约来源'">
       <el-table-column type="expand">
         <template #default="{ row }">
-          <div style="padding:4px 8px">
-            <div class="hint">契约地址：<span class="mono">{{ row.contractUrl }}</span></div>
-            <div class="hint">调用基地址：<span class="mono">{{ row.baseUrl || '（未配置）' }}</span></div>
-            <div class="hint">
-              用户身份模式：{{ identityModeLabel(row.identityMode) }}
-              <span v-if="row.identityMode === 'delegation-header'">（代表用户头：<span class="mono">{{ row.onBehalfHeaderName || DEFAULT_ON_BEHALF_HEADER }}</span>）</span>
-              <span v-else-if="row.identityMode === 'shared-service-account'" style="color:var(--warning,#e6a23c)">该后台不区分用户</span>
+          <div class="source-detail">
+            <div class="source-detail-row">
+              <span class="source-detail-key">契约地址</span>
+              <span class="source-detail-val mono">{{ row.contractUrl }}</span>
             </div>
-            <div v-if="row.identityMode === 'per-user-token'" class="hint">
-              连接凭证：每用户令牌（不使用来源连接凭证；校验地址 <span class="mono">{{ row.userTokenVerifyUrl || '未配置' }}</span>，请求头 <span class="mono">{{ row.userTokenHeaderName || 'Authorization' }}</span>）
+            <div class="source-detail-row">
+              <span class="source-detail-key">调用基地址</span>
+              <span class="source-detail-val mono">{{ row.baseUrl || '（未配置）' }}</span>
             </div>
-            <div v-else class="hint">连接凭证：{{ credentialSummary(row.invokeStrategyType, row.invokePublicConfig, row.invokeCredentialConfigured) }}</div>
-            <div v-if="row.invokeCredentialError" class="hint" style="color:var(--negative)">
-              连接凭证异常：{{ row.invokeCredentialError }}
+            <div class="source-detail-row">
+              <span class="source-detail-key">用户身份模式</span>
+              <span class="source-detail-val">
+                {{ identityModeLabel(row.identityMode) }}
+                <span v-if="row.identityMode === 'delegation-header'" class="hint">（代表用户头：<span class="mono">{{ row.onBehalfHeaderName || DEFAULT_ON_BEHALF_HEADER }}</span>）</span>
+                <span v-else-if="row.identityMode === 'shared-service-account'" class="source-detail-warn">该后台不区分用户</span>
+              </span>
             </div>
-            <div class="hint">
-              契约拉取认证：{{ fetchModeLabel(row.contractFetchMode) }}
-              <span v-if="row.contractFetchMode === 'dedicated'"> · 拉取凭证：{{ credentialSummary(row.contractFetchStrategyType, row.contractFetchPublicConfig, row.contractFetchCredentialConfigured) }}</span>
+            <div v-if="row.identityMode === 'per-user-token'" class="source-detail-row">
+              <span class="source-detail-key">连接凭证</span>
+              <span class="source-detail-val">
+                每用户令牌（不使用来源连接凭证；校验地址 <span class="mono">{{ row.userTokenVerifyUrl || '未配置' }}</span>，请求头 <span class="mono">{{ row.userTokenHeaderName || 'Authorization' }}</span>）
+              </span>
             </div>
-            <div v-if="row.contractFetchCredentialError" class="hint" style="color:var(--negative)">
-              契约拉取凭证异常：{{ row.contractFetchCredentialError }}
+            <div v-else class="source-detail-row">
+              <span class="source-detail-key">连接凭证</span>
+              <span class="source-detail-val">{{ credentialSummary(row.invokeStrategyType, row.invokePublicConfig, row.invokeCredentialConfigured) }}</span>
             </div>
-            <div v-if="row.oauthClientError" class="hint" style="color:var(--negative)">
-              OAuth 客户端配置异常：{{ row.oauthClientError }}
+            <div v-if="row.invokeCredentialError" class="source-detail-error">连接凭证异常：{{ row.invokeCredentialError }}</div>
+            <div class="source-detail-row">
+              <span class="source-detail-key">契约拉取认证</span>
+              <span class="source-detail-val">
+                {{ fetchModeLabel(row.contractFetchMode) }}
+                <span v-if="row.contractFetchMode === 'dedicated'"> · 拉取凭证：{{ credentialSummary(row.contractFetchStrategyType, row.contractFetchPublicConfig, row.contractFetchCredentialConfigured) }}</span>
+              </span>
             </div>
-            <div class="hint">
-              <span v-if="row.contractHash">契约指纹：<span class="mono">{{ row.contractHash }}</span></span>
+            <div v-if="row.contractFetchCredentialError" class="source-detail-error">契约拉取凭证异常：{{ row.contractFetchCredentialError }}</div>
+            <div v-if="row.oauthClientError" class="source-detail-error">OAuth 客户端配置异常：{{ row.oauthClientError }}</div>
+            <div v-if="row.contractHash" class="source-detail-row">
+              <span class="source-detail-key">契约指纹</span>
+              <span class="source-detail-val mono source-hash">{{ row.contractHash }}</span>
             </div>
-            <div class="hint">最近尝试：{{ formatWhen(row.lastAttemptAt) }} · 最近成功：{{ formatWhen(row.lastSuccessAt) }}</div>
-            <div v-if="row.lastError" style="color:var(--negative);margin-top:6px;font-size:13px">
-              最近错误：{{ row.lastError }}
+            <div class="source-detail-row">
+              <span class="source-detail-key">最近时间</span>
+              <span class="source-detail-val">最近尝试 {{ formatWhen(row.lastAttemptAt) }} · 最近成功 {{ formatWhen(row.lastSuccessAt) }}</span>
             </div>
-            <div v-if="row.staleTools?.length" style="margin-top:6px">
-              <span class="hint">契约已移除（软下线）：</span>
-              <el-tag v-for="t in row.staleTools" :key="t" size="small" type="warning" style="margin:2px 4px 2px 0">{{ t }}</el-tag>
+            <div v-if="row.lastError" class="source-detail-error">最近错误：{{ row.lastError }}</div>
+            <div v-if="row.staleTools?.length" class="source-detail-row">
+              <span class="source-detail-key">软下线工具</span>
+              <span class="source-detail-val">
+                <el-tag v-for="t in row.staleTools" :key="t" size="small" type="warning" style="margin:2px 4px 2px 0">{{ t }}</el-tag>
+              </span>
             </div>
-            <div v-if="row.breakingChanges?.length" style="margin-top:6px">
-              <span class="hint">破坏性变更：</span>
-              <ul class="hint" style="margin:4px 0 0 18px">
-                <li v-for="(b, i) in row.breakingChanges" :key="i">{{ formatBreaking(b) }}</li>
-              </ul>
+            <div v-if="row.breakingChanges?.length" class="source-detail-row">
+              <span class="source-detail-key">破坏性变更</span>
+              <span class="source-detail-val">
+                <div v-for="(b, i) in row.breakingChanges" :key="i" class="source-break-item">{{ formatBreaking(b) }}</div>
+              </span>
             </div>
           </div>
         </template>
       </el-table-column>
       <el-table-column v-if="visible.sourceKey" label="来源标识" min-width="150">
         <template #default="{ row }">
-          <span class="mono">{{ row.sourceKey }}</span>
-          <el-tag size="small" type="info" style="margin-left:6px">{{ row.origin === 'ADMIN' ? '管理端' : '配置文件' }}</el-tag>
+          <span class="source-id">
+            <span class="mono">{{ row.sourceKey }}</span>
+            <el-tag size="small" type="info">{{ row.origin === 'ADMIN' ? '管理端' : '配置文件' }}</el-tag>
+          </span>
         </template>
       </el-table-column>
-      <el-table-column v-if="visible.identityMode" label="身份模式" width="130">
+      <el-table-column v-if="visible.identityMode" label="身份模式" width="112">
         <template #default="{ row }">
           <el-tag size="small" :type="row.identityMode === 'shared-service-account' ? 'warning' : 'info'">
             {{ identityModeLabel(row.identityMode) }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column v-if="visible.status" label="状态" width="110">
+      <el-table-column v-if="visible.status" label="状态" width="96">
         <template #default="{ row }">
           <el-tag size="small" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column v-if="visible.enabled" label="启用" width="90">
+      <el-table-column v-if="visible.enabled" label="启用" width="76">
         <template #default="{ row }">
           <el-tag size="small" :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '启用' : '停用' }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column v-if="visible.toolCount" label="工具数" width="90" align="right">
+      <el-table-column v-if="visible.toolCount" label="工具数" width="68" align="right">
         <template #default="{ row }">{{ row.toolCount }}</template>
       </el-table-column>
-      <el-table-column v-if="visible.lastDelta" label="最近对账变化" min-width="240">
+      <el-table-column v-if="visible.lastDelta" label="最近对账变化" min-width="140">
         <template #default="{ row }">
-          <span class="hint" style="white-space:nowrap">新增 {{ row.lastAdded }} · 更新 {{ row.lastUpdated }} · 下线 {{ row.lastStale }} · 破坏 {{ row.lastBreaking }}</span>
+          <span v-if="!hasDelta(row)" class="hint">无变化</span>
+          <span v-else class="delta-summary">
+            <span v-for="item in deltaItems(row)" :key="item.key" class="delta-item" :class="`delta-${item.key}`">
+              {{ item.label }} {{ item.value }}
+            </span>
+          </span>
         </template>
       </el-table-column>
-      <el-table-column v-if="visible.lastSuccess" label="最近成功" width="160">
+      <el-table-column v-if="visible.lastSuccess" label="最近成功" width="144">
         <template #default="{ row }">{{ formatWhen(row.lastSuccessAt) }}</template>
       </el-table-column>
-      <el-table-column v-if="visible.actions" label="操作" width="200" fixed="right">
+      <el-table-column v-if="visible.actions" label="操作" width="148">
         <template #default="{ row }">
-          <el-button text type="primary" size="small" :loading="row._syncing" @click="syncOne(row)">对账</el-button>
-          <el-button text type="primary" size="small" @click="openForm(row)">编辑</el-button>
-          <el-button v-if="row.status !== 'RETIRED'" text type="danger" size="small" @click="retire(row)">下线</el-button>
+          <span class="source-actions">
+            <el-button text type="primary" size="small" :loading="row._syncing" @click="syncOne(row)">对账</el-button>
+            <el-button text type="primary" size="small" @click="openForm(row)">编辑</el-button>
+            <el-button v-if="row.status !== 'RETIRED'" text type="danger" size="small" @click="retire(row)">下线</el-button>
+          </span>
         </template>
       </el-table-column>
     </el-table>
@@ -367,9 +392,23 @@ function statusLabel(status) {
     case 'FAILED': return '对账失败'
     case 'CONFLICT': return '契约冲突'
     case 'BUSY': return '对账中'
+    case 'PENDING': return '待首次对账'
     case 'RETIRED': return '已下线'
     default: return status || '—'
   }
+}
+
+function hasDelta(row) {
+  return Boolean(row.lastAdded || row.lastUpdated || row.lastStale || row.lastBreaking)
+}
+
+function deltaItems(row) {
+  return [
+    { key: 'added', label: '新增', value: row.lastAdded },
+    { key: 'updated', label: '更新', value: row.lastUpdated },
+    { key: 'stale', label: '下线', value: row.lastStale },
+    { key: 'breaking', label: '破坏', value: row.lastBreaking }
+  ].filter(item => item.value > 0)
 }
 
 function identityModeLabel(mode) {

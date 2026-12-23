@@ -29,15 +29,26 @@
       </div>
       <span class="spacer" />
       <ThemeToggle />
-      <div class="account">
-        <span class="avatar">{{ initial }}</span>
-        <div>
-          <div class="account-name">{{ auth.name || '—' }}</div>
-          <div class="account-role">{{ roleLabel }}</div>
-        </div>
-        <el-button text class="logout-btn" @click="passwordOpen = true">修改密码</el-button>
-        <el-button text class="logout-btn" @click="logout">退出登录</el-button>
-      </div>
+      <el-dropdown trigger="click" placement="bottom-end" @command="onAccountCommand">
+        <button type="button" class="account-trigger" aria-label="账号菜单">
+          <span class="avatar">{{ initial }}</span>
+          <span class="account-info">
+            <span class="account-name">{{ auth.name || '—' }}</span>
+            <span class="account-role">{{ roleLabel }}</span>
+          </span>
+          <el-icon class="account-caret" :size="12"><ArrowDown /></el-icon>
+        </button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="password">
+              <el-icon><Lock /></el-icon>修改密码
+            </el-dropdown-item>
+            <el-dropdown-item command="logout" divided>
+              <el-icon><SwitchButton /></el-icon>退出登录
+            </el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
     </header>
 
     <div class="mobile-bar">
@@ -84,7 +95,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { DArrowLeft, DArrowRight } from '@element-plus/icons-vue'
+import { ArrowDown, DArrowLeft, DArrowRight, Lock, SwitchButton } from '@element-plus/icons-vue'
 import BrandMark from '../components/BrandMark.vue'
 import ChangePasswordDialog from '../components/ChangePasswordDialog.vue'
 import NavMenu from '../components/NavMenu.vue'
@@ -123,6 +134,14 @@ function toggleSidebar() {
 function openPasswordFromDrawer() {
   mobileOpen.value = false
   passwordOpen.value = true
+}
+
+function onAccountCommand(command) {
+  if (command === 'password') {
+    passwordOpen.value = true
+  } else if (command === 'logout') {
+    logout()
+  }
 }
 
 function logout() {

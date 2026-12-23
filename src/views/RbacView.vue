@@ -18,44 +18,72 @@
         <div v-loading="loading" class="role-grid">
           <div v-for="role in roles" :key="role.code" class="role-card">
             <div class="role-head">
-              <div>
-                <b class="role-name">{{ role.name }}</b>
-                <span class="role-code mono" style="margin-left:6px">{{ role.code }}</span>
-                <el-tag v-if="role.builtin" size="small" type="info" style="margin-left:6px">内置</el-tag>
-                <span class="hint" style="margin-left:8px">{{ role.userCount }} 位用户</span>
+              <div class="role-title">
+                <span class="role-name">{{ role.name }}</span>
+                <span class="role-code mono">{{ role.code }}</span>
+                <el-tag v-if="role.builtin" size="small" type="info">内置</el-tag>
+                <span class="role-users">{{ role.userCount }} 位用户</span>
               </div>
-              <div>
+              <div class="role-actions">
+                <span v-if="dirty(role)" class="role-dirty">未保存</span>
                 <el-button v-if="!role.builtin" size="small" @click="openEditRole(role)">编辑</el-button>
                 <el-button v-if="!role.builtin" size="small" type="danger" plain @click="removeRole(role)">删除</el-button>
                 <el-button type="primary" size="small" :loading="saving[role.code]"
                            :disabled="!dirty(role)" @click="save(role.code)">保存</el-button>
               </div>
             </div>
-            <div v-if="role.description" class="hint" style="margin-bottom:10px">{{ role.description }}</div>
+            <div v-if="role.description" class="role-desc">{{ role.description }}</div>
 
-            <div v-for="group in catalogGroups" :key="group.key" class="perm-group-wrap">
-              <div class="perm-group-title">
-                {{ group.title }}
-                <el-tag v-if="group.key === 'stale'" size="small" type="warning" effect="plain">已失效</el-tag>
+            <div v-if="hasWildcard(role.code)" class="perm-banner">
+              <el-icon :size="14"><InfoFilled /></el-icon>
+              <span>
+                <template v-if="wildcardCodes(role.code).includes('*')">
+                  已授予全部权限（<span class="mono">*</span>），下方权限项已全部勾选并锁定。
+                </template>
+                <template v-else>
+                  包含通配权限（<span class="mono">{{ wildcardCodes(role.code).join('、') }}</span>），匹配项已自动勾选并锁定。
+                </template>
+                移除通配权限后可逐项调整。
+              </span>
+            </div>
+
+            <div class="perm-groups">
+              <div v-for="group in catalogGroups" :key="group.key" class="perm-group-wrap">
+                <div class="perm-group-title">
+                  <span>{{ group.title }}</span>
+                  <span class="perm-group-count">{{ checkedCount(role, group) }}/{{ group.permissions.length }}</span>
+                  <el-tag v-if="group.key === 'stale'" size="small" type="warning" effect="plain">已失效</el-tag>
+                </div>
+                <div class="perm-items">
+                  <el-checkbox
+                    v-for="item in group.permissions"
+                    :key="item.code"
+                    :model-value="isChecked(role, item.code)"
+                    :disabled="isCovered(role, item.code)"
+                    @change="value => togglePerm(role, item.code, value)"
+                  >
+                    <span class="mono">{{ item.code }}</span>
+                    <span v-if="item.name" class="perm-name">{{ item.name }}</span>
+                    <span v-if="item.referencedByTools" class="perm-ref">{{ item.referencedByTools }} 个工具</span>
+                  </el-checkbox>
+                </div>
               </div>
-              <el-checkbox-group v-model="draft[role.code]" class="perm-group">
-                <el-checkbox v-for="item in group.permissions" :key="item.code" :value="item.code">
-                  <span class="mono">{{ item.code }}</span>
-                  <span v-if="item.name" class="hint" style="margin-left:4px">（{{ item.name }}）</span>
-                  <span v-if="item.referencedByTools" class="hint" style="margin-left:4px">
-                    · {{ item.referencedByTools }} 个工具引用
-                  </span>
-                </el-checkbox>
-              </el-checkbox-group>
             </div>
 
-            <div class="add-row">
-              <el-input v-model="custom[role.code]" size="small" placeholder="追加自定义权限码，如 booking:list"
-                        @keyup.enter="addCustom(role.code)" />
-              <el-button size="small" @click="addCustom(role.code)">追加</el-button>
-            </div>
-            <div v-if="extraCodes(role.code).length" class="hint" style="margin-top:8px">
-              目录外权限：{{ extraCodes(role.code).join('、') }}
+            <div class="role-foot">
+              <div class="add-row">
+                <el-input v-model="custom[role.code]" size="small" placeholder="追加自定义权限码，如 booking:list 或 booking:*"
+                          @keyup.enter="addCustom(role.code)" />
+                <el-button size="small" @click="addCustom(role.code)">追加</el-button>
+              </div>
+              <div v-if="extraCodes(role.code).length" class="perm-extra">
+                <span class="perm-extra-label">目录外 / 通配</span>
+                <el-tag v-for="code in extraCodes(role.code)" :key="code" size="small"
+                        :type="isWildcard(code) ? 'warning' : 'info'" effect="plain" closable
+                        @close="removeCode(role.code, code)">
+                  <span class="mono">{{ code }}</span>
+                </el-tag>
+              </div>
             </div>
           </div>
         </div>
@@ -115,6 +143,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { InfoFilled } from '@element-plus/icons-vue'
 import { request, formatWhen } from '../api/http'
 import { hasPerm } from '../stores/auth'
 
@@ -145,6 +174,50 @@ function dirty(roleOrCode) {
   const a = [...(draft[code] || [])].sort().join('|')
   const b = [...(original[code] || [])].sort().join('|')
   return a !== b
+}
+
+const WILDCARD = '*'
+
+function isWildcard(code) {
+  return code === WILDCARD || (typeof code === 'string' && code.endsWith(':*'))
+}
+
+function wildcardCodes(code) {
+  return (draft[code] || []).filter(isWildcard)
+}
+
+function hasWildcard(code) {
+  return wildcardCodes(code).length > 0
+}
+
+function covers(pattern, permission) {
+  if (pattern === WILDCARD) return true
+  return pattern.endsWith(':*') && permission.startsWith(pattern.slice(0, -1))
+}
+
+function isCovered(role, permission) {
+  return wildcardCodes(role.code).some(pattern => covers(pattern, permission))
+}
+
+function isChecked(role, permission) {
+  return (draft[role.code] || []).includes(permission) || isCovered(role, permission)
+}
+
+function checkedCount(role, group) {
+  return group.permissions.filter(item => isChecked(role, item.code)).length
+}
+
+function togglePerm(role, permission, checked) {
+  if (isCovered(role, permission)) return
+  if (!draft[role.code]) draft[role.code] = []
+  const list = draft[role.code]
+  const index = list.indexOf(permission)
+  if (checked && index < 0) list.push(permission)
+  else if (!checked && index >= 0) list.splice(index, 1)
+}
+
+function removeCode(code, value) {
+  draft[code] = (draft[code] || []).filter(permission => permission !== value)
 }
 
 function extraCodes(code) {
@@ -275,15 +348,3 @@ onMounted(async () => {
   if (hasPerm('admin:audit')) await loadAudit()
 })
 </script>
-
-<style scoped>
-.perm-group-wrap {
-  margin-bottom: 10px;
-}
-
-.perm-group-title {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  margin-bottom: 4px;
-}
-</style>
