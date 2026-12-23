@@ -1925,49 +1925,17 @@ body {
 /* 契约来源详情 / 对账变化                                               */
 /* ------------------------------------------------------------------ */
 
-.source-open {
+.source-id {
   display: inline-flex;
   align-items: center;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 4px 6px;
-  max-width: 100%;
-  padding: 2px 4px;
-  margin-left: -4px;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-control);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 0.15s ease;
+  min-width: 0;
 }
 
-.source-open:hover {
-  background: var(--hover);
-}
-
-.source-open:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.source-open .mono {
-  overflow: hidden;
+.source-id .mono {
   font-size: 12.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.source-open:hover .mono {
-  color: var(--accent-ink);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.source-open-icon {
-  flex: none;
-  color: var(--faint);
+  word-break: break-all;
 }
 
 .source-dialog .el-dialog__body {

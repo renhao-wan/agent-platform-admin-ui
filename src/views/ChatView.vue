@@ -111,9 +111,9 @@
             </el-button>
           </span>
           <el-tag size="small" :type="statusType">{{ statusText }}</el-tag>
-          <span>工具调用 {{ toolSteps }} 次</span>
+          <span v-if="toolSteps > 0">工具调用 {{ toolSteps }} 次</span>
           <span v-if="usage" class="meta-usage" :title="`输入 ${usage.promptTokens} / 输出 ${usage.completionTokens}`">
-            累计 {{ Number(usage.totalTokens || 0).toLocaleString('zh-CN') }} tokens · {{ usage.calls }} 次调用
+            累计 {{ Number(usage.totalTokens || 0).toLocaleString('zh-CN') }} tokens · 模型调用 {{ usage.calls }} 次
           </span>
           <span class="spacer" />
           <span v-if="errorHint" style="color:var(--negative)">{{ errorHint }}</span>

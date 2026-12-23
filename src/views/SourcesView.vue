@@ -29,41 +29,40 @@
         <el-option label="启用" value="enabled" />
         <el-option label="停用" value="disabled" />
       </el-select>
-      <span class="hint">共 {{ total }} 个来源 · 点击来源标识查看详情</span>
+      <span class="hint">共 {{ total }} 个来源</span>
     </div>
 
     <el-table v-loading="loading" :data="pageRows" row-key="sourceKey"
               :empty-text="hasFilters ? '没有匹配的来源，试试清除筛选条件' : '还没有登记契约来源'">
-      <el-table-column v-if="visible.sourceKey" label="来源标识" min-width="150">
+      <el-table-column v-if="visible.sourceKey" label="来源标识" min-width="140">
         <template #default="{ row }">
-          <button type="button" class="source-open" :title="`查看 ${row.sourceKey} 详情`" @click="openDetail(row)">
+          <span class="source-id">
             <span class="mono">{{ row.sourceKey }}</span>
             <el-tag size="small" type="info">{{ row.origin === 'ADMIN' ? '管理端' : '配置文件' }}</el-tag>
-            <el-icon class="source-open-icon" :size="12"><ArrowRight /></el-icon>
-          </button>
+          </span>
         </template>
       </el-table-column>
-      <el-table-column v-if="visible.identityMode" label="身份模式" width="112">
+      <el-table-column v-if="visible.identityMode" label="身份模式" width="104">
         <template #default="{ row }">
           <el-tag size="small" :type="row.identityMode === 'shared-service-account' ? 'warning' : 'info'">
             {{ identityModeLabel(row.identityMode) }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column v-if="visible.status" label="状态" width="96">
+      <el-table-column v-if="visible.status" label="状态" width="92">
         <template #default="{ row }">
           <el-tag size="small" :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column v-if="visible.enabled" label="启用" width="76">
+      <el-table-column v-if="visible.enabled" label="启用" width="72">
         <template #default="{ row }">
           <el-tag size="small" :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '启用' : '停用' }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column v-if="visible.toolCount" label="工具数" width="68" align="right">
+      <el-table-column v-if="visible.toolCount" label="工具数" width="64" align="right">
         <template #default="{ row }">{{ row.toolCount }}</template>
       </el-table-column>
-      <el-table-column v-if="visible.lastDelta" label="最近对账变化" min-width="140">
+      <el-table-column v-if="visible.lastDelta" label="最近对账变化" min-width="132">
         <template #default="{ row }">
           <span v-if="!hasDelta(row)" class="hint">无变化</span>
           <span v-else class="delta-summary">
@@ -73,12 +72,13 @@
           </span>
         </template>
       </el-table-column>
-      <el-table-column v-if="visible.lastSuccess" label="最近成功" width="144">
+      <el-table-column v-if="visible.lastSuccess" label="最近成功" width="140">
         <template #default="{ row }">{{ formatWhen(row.lastSuccessAt) }}</template>
       </el-table-column>
-      <el-table-column v-if="visible.actions" label="操作" width="148">
+      <el-table-column v-if="visible.actions" label="操作" width="184">
         <template #default="{ row }">
           <span class="source-actions">
+            <el-button text type="primary" size="small" @click="openDetail(row)">详情</el-button>
             <el-button text type="primary" size="small" :loading="row._syncing" @click="syncOne(row)">对账</el-button>
             <el-button text type="primary" size="small" @click="openForm(row)">编辑</el-button>
             <el-button v-if="row.status !== 'RETIRED'" text type="danger" size="small" @click="retire(row)">下线</el-button>
@@ -329,7 +329,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowRight } from '@element-plus/icons-vue'
 import { request, formatWhen, buildQuery } from '../api/http'
 import CredentialFields from '../components/CredentialFields.vue'
 import { useServerList } from '../composables/useServerList'

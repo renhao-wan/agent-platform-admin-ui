@@ -32,8 +32,8 @@
       </el-table-column>
       <el-table-column v-if="visible.userId" label="平台用户" min-width="180">
         <template #default="{ row }">
-          <span>#{{ row.userId }}</span>
-          <span v-if="userLabel(row.userId)" class="hint" style="margin-left:6px">{{ userLabel(row.userId) }}</span>
+          <span v-if="identityUserLabel(row)">{{ identityUserLabel(row) }}</span>
+          <span v-else class="hint">未知用户</span>
         </template>
       </el-table-column>
       <el-table-column v-if="visible.updatedAt" label="更新时间" width="170">
@@ -82,7 +82,7 @@
           <el-select v-model="bind.userId" filterable placeholder="选择平台用户" style="width:100%"
                      :disabled="!!usersError">
             <el-option v-for="u in users" :key="u.id"
-                       :label="`#${u.id} ${u.username}（${roleLabel(u)}${u.enabled ? '' : '，已停用'}）`" :value="u.id" />
+                       :label="`@${u.username}（${roleLabel(u)}${u.enabled ? '' : '，已停用'}）`" :value="u.id" />
           </el-select>
         </el-form-item>
       </el-form>
@@ -161,6 +161,11 @@ function providerDisabledReason(provider) {
 function userLabel(id) {
   const user = users.value.find(u => u.id === id)
   return user ? `@${user.username}` : ''
+}
+
+function identityUserLabel(row) {
+  if (row.username) return `@${row.username}`
+  return userLabel(row.userId)
 }
 
 async function loadProviders() {

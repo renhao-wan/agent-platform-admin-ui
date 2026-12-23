@@ -188,8 +188,8 @@
                   <div class="mono client-session-key" :title="row.sessionKey">{{ row.sessionKey }}</div>
                 </template>
               </el-table-column>
-              <el-table-column label="用户" width="86">
-                <template #default="{ row }">用户 #{{ row.userId ?? '—' }}</template>
+              <el-table-column label="用户" width="110">
+                <template #default="{ row }">{{ sessionUserLabel(row) }}</template>
               </el-table-column>
               <el-table-column label="创建时间" width="160">
                 <template #default="{ row }">{{ formatWhen(row.createdAt) }}</template>
@@ -251,6 +251,11 @@ let detailTrendSeq = 0
 
 function formatNum(value) {
   return Number(value || 0).toLocaleString('zh-CN')
+}
+
+function sessionUserLabel(row) {
+  if (row.username) return `@${row.username}`
+  return row.userId ? '未知用户' : '—'
 }
 
 function openCreate() {
