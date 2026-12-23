@@ -119,19 +119,12 @@
           type="info" show-icon :closable="false" style="margin-bottom:12px" />
         <el-alert v-if="builtinError" :title="builtinError" type="error" show-icon :closable="false" style="margin-bottom:12px" />
         <div class="toolbar">
-          <span class="hint">共 {{ builtinTools.length }} 个内置工具</span>
+          <el-input v-model="builtinFilters.keyword" placeholder="按工具名 / 描述 / 触发关键词过滤" clearable style="width:280px" />
+          <span class="hint">共 {{ builtinTotal }} 个内置工具</span>
         </div>
-        <el-table v-loading="builtinLoading" :data="builtinTools" row-key="name"
-                  empty-text="暂无平台内置工具">
-          <el-table-column type="expand">
-            <template #default="{ row }">
-              <div class="schema-wrap">
-                <div class="hint" style="margin-bottom:6px">输入参数 Schema（只读）</div>
-                <pre class="schema-code mono">{{ row.inputSchema }}</pre>
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column label="工具名" width="220">
+        <el-table v-loading="builtinLoading" :data="builtinRows" row-key="name"
+                  :empty-text="builtinHasFilters ? '没有匹配的内置工具，试试清除筛选条件' : '暂无平台内置工具'">
+          <el-table-column label="工具名" min-width="200">
             <template #default="{ row }">
               <span class="mono">{{ row.name }}</span>
               <el-tag size="small" type="info" effect="plain" style="margin-left:6px">平台内置</el-tag>
@@ -147,9 +140,85 @@
               <span v-else class="hint">—</span>
             </template>
           </el-table-column>
+          <el-table-column label="参数" width="110">
+            <template #default="{ row }">
+              <el-tag v-if="row.parameters && row.parameters.length" size="small" effect="plain">
+                {{ row.parameters.length }} 个参数
+              </el-tag>
+              <span v-else class="hint">无参数</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="100">
+            <template #default="{ row }">
+              <el-button size="small" link type="primary" @click="openBuiltin(row)">查看详情</el-button>
+            </template>
+          </el-table-column>
         </el-table>
+        <div class="table-foot" style="justify-content:flex-end">
+          <el-pagination
+            v-if="builtinTotal > 0"
+            :current-page="builtinPage"
+            :page-size="builtinPageSize"
+            :page-sizes="[10, 20, 50, 100]"
+            :total="builtinTotal"
+            layout="total, sizes, prev, pager, next"
+            hide-on-single-page
+            @current-change="changeBuiltinPage"
+            @size-change="changeBuiltinPageSize"
+          />
+        </div>
       </el-tab-pane>
     </el-tabs>
+
+    <el-dialog v-model="builtinDialogVisible" title="平台内置工具详情" width="680px">
+      <div v-if="viewingBuiltin">
+        <el-descriptions :column="1" border>
+          <el-descriptions-item label="工具名">
+            <span class="mono">{{ viewingBuiltin.name }}</span>
+            <el-tag size="small" type="info" effect="plain" style="margin-left:6px">平台内置</el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="描述">{{ viewingBuiltin.description }}</el-descriptions-item>
+          <el-descriptions-item label="触发关键词">
+            <div v-if="viewingBuiltin.selectionKeywords && viewingBuiltin.selectionKeywords.length" class="keyword-tags">
+              <el-tag v-for="keyword in viewingBuiltin.selectionKeywords" :key="keyword"
+                      size="small" effect="plain">{{ keyword }}</el-tag>
+            </div>
+            <span v-else class="hint">—</span>
+          </el-descriptions-item>
+        </el-descriptions>
+        <div class="detail-section-title">输入参数</div>
+        <el-table v-if="viewingBuiltin.parameters && viewingBuiltin.parameters.length"
+                  :data="viewingBuiltin.parameters" size="small" border>
+          <el-table-column label="参数名" width="140">
+            <template #default="{ row }"><span class="mono">{{ row.name }}</span></template>
+          </el-table-column>
+          <el-table-column prop="type" label="类型" width="90" />
+          <el-table-column label="必填" width="78">
+            <template #default="{ row }">
+              <el-tag v-if="row.required" size="small" type="warning" effect="plain">必填</el-tag>
+              <span v-else class="hint">可选</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="说明" min-width="260">
+            <template #default="{ row }">
+              <span>{{ row.description || '—' }}</span>
+              <div v-if="row.enumValues && row.enumValues.length" class="hint" style="margin-top:4px">
+                可选值：<span class="mono">{{ row.enumValues.join(' / ') }}</span>
+              </div>
+            </template>
+          </el-table-column>
+        </el-table>
+        <div v-else class="hint no-params">该工具无需输入参数。</div>
+        <el-collapse style="margin-top:14px">
+          <el-collapse-item title="查看原始 Schema（只读）" name="schema">
+            <pre class="schema-code mono">{{ viewingBuiltin.prettySchema }}</pre>
+          </el-collapse-item>
+        </el-collapse>
+      </div>
+      <template #footer>
+        <el-button @click="builtinDialogVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
 
     <el-dialog v-model="dialogVisible" title="治理策略" width="560px" :close-on-click-modal="false">
       <el-form v-if="editing" label-width="110px">
@@ -206,9 +275,8 @@ import ColumnSettings from '../components/ColumnSettings.vue'
 const sourceIdentity = ref({})
 const sourceKeys = ref([])
 const activeTab = ref('business')
-const builtinTools = ref([])
-const builtinLoading = ref(false)
-const builtinError = ref('')
+const builtinDialogVisible = ref(false)
+const viewingBuiltin = ref(null)
 
 const columns = [
   { key: 'name', label: '工具名', locked: true },
@@ -250,6 +318,33 @@ const {
   { keyword: '', sourceKey: '', state: '' },
   { mapRow: t => ({ ...t, _busy: false }), errorMessage: '加载工具失败' }
 )
+
+const {
+  rows: builtinRows, total: builtinTotal, page: builtinPage, pageSize: builtinPageSize,
+  loading: builtinLoading, error: builtinError, filters: builtinFilters, hasFilters: builtinHasFilters,
+  load: loadBuiltin, changePage: changeBuiltinPage, changePageSize: changeBuiltinPageSize
+} = useServerList(
+  query => request(`/admin/tools/builtin${buildQuery({
+    page: query.page,
+    size: query.size,
+    keyword: query.keyword
+  })}`),
+  { keyword: '' },
+  { mapRow: tool => ({ ...tool, prettySchema: formatSchema(tool.inputSchema) }), errorMessage: '加载内置工具失败' }
+)
+
+function formatSchema(schema) {
+  try {
+    return JSON.stringify(JSON.parse(schema || '{}'), null, 2)
+  } catch (_) {
+    return schema || '{}'
+  }
+}
+
+function openBuiltin(row) {
+  viewingBuiltin.value = row
+  builtinDialogVisible.value = true
+}
 
 async function toggle(row, enabled) {
   if (!enabled) {
@@ -324,19 +419,6 @@ async function loadSourceIdentity() {
   }
 }
 
-async function loadBuiltin() {
-  builtinLoading.value = true
-  builtinError.value = ''
-  try {
-    const data = await request('/admin/tools/builtin')
-    builtinTools.value = Array.isArray(data) ? data : []
-  } catch (e) {
-    builtinError.value = e.message || '加载内置工具失败'
-  } finally {
-    builtinLoading.value = false
-  }
-}
-
 async function refreshAll() {
   await Promise.all([load(), loadBuiltin()])
 }
@@ -358,8 +440,13 @@ onMounted(async () => {
   flex-wrap: wrap;
   gap: 6px;
 }
-.schema-wrap {
-  padding: 8px 16px 12px 48px;
+.detail-section-title {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.no-params {
+  padding: 12px 0;
 }
 .schema-code {
   margin: 0;
