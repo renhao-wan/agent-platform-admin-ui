@@ -42,7 +42,7 @@
           </span>
         </template>
       </el-table-column>
-      <el-table-column v-if="visible.identityMode" label="身份模式" width="104">
+      <el-table-column v-if="visible.identityMode" label="身份模式" width="128">
         <template #default="{ row }">
           <el-tag size="small" :type="row.identityMode === 'shared-service-account' ? 'warning' : 'info'">
             {{ identityModeLabel(row.identityMode) }}
@@ -72,7 +72,7 @@
           </span>
         </template>
       </el-table-column>
-      <el-table-column v-if="visible.lastSuccess" label="最近成功" width="140">
+      <el-table-column v-if="visible.lastSuccess" label="最近成功" width="156">
         <template #default="{ row }">{{ formatWhen(row.lastSuccessAt) }}</template>
       </el-table-column>
       <el-table-column v-if="visible.actions" label="操作" width="184">
