@@ -34,7 +34,7 @@
       </el-table-column>
       <el-table-column v-if="visible.userId" label="平台用户" min-width="170">
         <template #default="{ row }">
-          <span v-if="row.platformUsername">@{{ row.platformUsername }}</span>
+          <span v-if="row.platformUsername">{{ row.platformUsername }}</span>
           <span v-else class="hint">未知用户</span>
         </template>
       </el-table-column>

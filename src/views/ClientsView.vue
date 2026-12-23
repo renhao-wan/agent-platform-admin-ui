@@ -254,7 +254,7 @@ function formatNum(value) {
 }
 
 function sessionUserLabel(row) {
-  if (row.username) return `@${row.username}`
+  if (row.username) return row.username
   return row.userId ? '未知用户' : '—'
 }
 
