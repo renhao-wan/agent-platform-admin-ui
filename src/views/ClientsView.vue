@@ -11,32 +11,17 @@
       </div>
     </div>
 
-    <section v-loading="platformTrend.loading" class="platform-trend">
-      <div class="platform-trend-side">
-        <div class="platform-trend-title">平台近 14 天用量</div>
-        <div class="hint">全部调用方汇总，按自然日统计</div>
-        <div class="platform-trend-stats">
-          <div class="platform-trend-stat">
-            <span>调用次数</span>
-            <b>{{ formatNum(platformSummary.calls) }}</b>
-          </div>
-          <div class="platform-trend-stat">
-            <span>Tokens 消耗</span>
-            <b>{{ formatNum(platformSummary.tokens) }}</b>
-          </div>
-        </div>
-      </div>
-      <div class="platform-trend-charts">
-        <div class="platform-trend-chart">
-          <div class="trend-card-head"><span>每日调用次数</span></div>
-          <UsageTrendChart :points="platformTrend.data?.points || []" value-key="calls" label="次" tone="positive" />
-        </div>
-        <div class="platform-trend-chart">
-          <div class="trend-card-head"><span>每日 Tokens 消耗</span></div>
-          <UsageTrendChart :points="platformTrend.data?.points || []" value-key="totalTokens" label="tokens" tone="accent" />
-        </div>
-      </div>
-    </section>
+    <UsageStatsPanel
+      class="platform-usage-panel"
+      title="平台调用量"
+      subtitle="全部调用方汇总 · 按自然日统计"
+      :points="platformTrend.data?.points || []"
+      :range="platformTrend.range"
+      :metric="platformTrend.metric"
+      :loading="platformTrend.loading"
+      @update:range="changePlatformRange"
+      @update:metric="value => platformTrend.metric = value"
+    />
 
     <div class="toolbar">
       <el-input v-model="filters.keyword" placeholder="按调用方标识 / 名称搜索" clearable style="width:240px" />
@@ -156,6 +141,10 @@
       </template>
       <div v-loading="detail.loading" class="client-detail-body">
         <template v-if="detail.usage">
+          <div class="client-section-head">
+            <span class="client-section-title">累计用量</span>
+            <span class="hint">全部时间</span>
+          </div>
           <div class="client-kpis">
             <div class="client-kpi">
               <span class="kpi-label">总 tokens</span>
@@ -175,28 +164,17 @@
             </div>
           </div>
 
-          <section class="client-section">
-            <div class="client-section-head">
-              <span class="client-section-title">近 14 天趋势</span>
-              <span class="hint">按自然日聚合</span>
-            </div>
-            <div class="trend-grid">
-              <div class="trend-card">
-                <div class="trend-card-head">
-                  <span>调用次数</span>
-                  <b>{{ formatNum(trendSummary.calls) }}</b>
-                </div>
-                <UsageTrendChart :points="detail.trend?.points || []" value-key="calls" label="次" tone="positive" />
-              </div>
-              <div class="trend-card">
-                <div class="trend-card-head">
-                  <span>Tokens 消耗</span>
-                  <b>{{ formatNum(trendSummary.tokens) }}</b>
-                </div>
-                <UsageTrendChart :points="detail.trend?.points || []" value-key="totalTokens" label="tokens" tone="accent" />
-              </div>
-            </div>
-          </section>
+          <UsageStatsPanel
+            class="client-usage-panel"
+            title="用量趋势"
+            subtitle="按自然日统计 · 可切换时间范围与指标"
+            :points="detail.trend?.points || []"
+            :range="detail.range"
+            :metric="detail.metric"
+            :loading="detail.loading || detail.trendLoading"
+            @update:range="changeDetailRange"
+            @update:metric="value => detail.metric = value"
+          />
 
           <section class="client-section">
             <div class="client-section-head">
@@ -228,13 +206,13 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { request, formatWhen, buildQuery } from '../api/http'
 import { useServerList } from '../composables/useServerList'
 import { useColumnPrefs } from '../composables/useColumnPrefs'
 import ColumnSettings from '../components/ColumnSettings.vue'
-import UsageTrendChart from '../components/UsageTrendChart.vue'
+import UsageStatsPanel from '../components/UsageStatsPanel.vue'
 
 const columns = [
   { key: 'clientId', label: '调用方标识', locked: true },
@@ -263,22 +241,13 @@ const {
 )
 const create = reactive({ open: false, clientId: '', name: '', submitting: false })
 const secret = reactive({ open: false, client: null, value: '' })
-const detail = reactive({ open: false, client: null, loading: false, usage: null, trend: null, sessions: [] })
-const platformTrend = reactive({ loading: false, data: null })
-
-const platformSummary = computed(() => {
-  return (platformTrend.data?.points || []).reduce((acc, point) => ({
-    calls: acc.calls + Number(point.calls || 0),
-    tokens: acc.tokens + Number(point.totalTokens || 0)
-  }), { calls: 0, tokens: 0 })
+const detail = reactive({
+  open: false, client: null, loading: false, trendLoading: false,
+  usage: null, trend: null, sessions: [], range: 14, metric: 'calls'
 })
-
-const trendSummary = computed(() => {
-  return (detail.trend?.points || []).reduce((acc, point) => ({
-    calls: acc.calls + Number(point.calls || 0),
-    tokens: acc.tokens + Number(point.totalTokens || 0)
-  }), { calls: 0, tokens: 0 })
-})
+const platformTrend = reactive({ loading: false, data: null, range: 14, metric: 'calls' })
+let platformTrendSeq = 0
+let detailTrendSeq = 0
 
 function formatNum(value) {
   return Number(value || 0).toLocaleString('zh-CN')
@@ -359,34 +328,70 @@ async function openDetail(row) {
   detail.open = true
   detail.client = row
   detail.loading = true
+  detail.trendLoading = false
   detail.usage = null
   detail.trend = null
   detail.sessions = []
+  detail.range = 14
+  detail.metric = 'calls'
+  const seq = ++detailTrendSeq
   try {
     const [usage, trend, sessions] = await Promise.all([
       request(`/admin/clients/${encodeURIComponent(row.clientId)}/usage`),
       request(`/admin/clients/${encodeURIComponent(row.clientId)}/usage/trend?days=14`),
       request(`/admin/clients/${encodeURIComponent(row.clientId)}/sessions`)
     ])
+    if (seq !== detailTrendSeq) return
     detail.usage = usage
     detail.trend = trend
     detail.sessions = sessions || []
   } catch (e) {
-    ElMessage.error(e.message || '加载失败')
+    if (seq === detailTrendSeq) ElMessage.error(e.message || '加载失败')
   } finally {
-    detail.loading = false
+    if (seq === detailTrendSeq) detail.loading = false
   }
 }
 
+async function loadDetailTrend() {
+  if (!detail.client) return
+  const seq = ++detailTrendSeq
+  detail.trendLoading = true
+  try {
+    const data = await request(
+      `/admin/clients/${encodeURIComponent(detail.client.clientId)}/usage/trend?days=${detail.range}`)
+    if (seq !== detailTrendSeq) return
+    detail.trend = data
+  } catch (e) {
+    if (seq === detailTrendSeq) ElMessage.error(e.message || '加载趋势失败')
+  } finally {
+    if (seq === detailTrendSeq) detail.trendLoading = false
+  }
+}
+
+function changeDetailRange(days) {
+  if (detail.range === days) return
+  detail.range = days
+  loadDetailTrend()
+}
+
 async function loadPlatformTrend() {
+  const seq = ++platformTrendSeq
   platformTrend.loading = true
   try {
-    platformTrend.data = await request('/admin/clients/usage/trend?days=14')
+    const data = await request(`/admin/clients/usage/trend?days=${platformTrend.range}`)
+    if (seq !== platformTrendSeq) return
+    platformTrend.data = data
   } catch (_) {
-    platformTrend.data = null
+    if (seq === platformTrendSeq && !platformTrend.data) platformTrend.data = null
   } finally {
-    platformTrend.loading = false
+    if (seq === platformTrendSeq) platformTrend.loading = false
   }
+}
+
+function changePlatformRange(days) {
+  if (platformTrend.range === days) return
+  platformTrend.range = days
+  loadPlatformTrend()
 }
 
 onMounted(() => {
