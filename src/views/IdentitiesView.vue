@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h1>入站身份绑定</h1>
-        <div class="sub">身份提供方账号（提供方 + 外部用户标识）↔ 平台用户。所有登录方式统一按身份提供方查找平台账号：平台账号登录由平台账号自动生成（只读），飞书等外部身份在此绑定、解绑；当前已接入的提供方由平台注册。</div>
+        <div class="sub">身份提供方账号（提供方 + 外部用户标识）↔ 平台用户。所有登录方式统一按身份提供方查找平台账号：平台账号随平台用户自动创建（只读），飞书等外部身份在此绑定、解绑；当前已接入的提供方由平台注册。</div>
       </div>
       <div>
         <el-button @click="load">刷新</el-button>
@@ -29,7 +29,7 @@
       </el-table-column>
       <el-table-column v-if="visible.externalUserId" prop="externalUserId" label="外部用户标识" min-width="220">
         <template #default="{ row }">
-          <span v-if="row.provider === 'local'" class="hint">随平台账号自动创建</span>
+          <span v-if="row.provider === 'platform'" class="hint">随平台账号自动创建</span>
           <span v-else class="mono">{{ row.externalUserId }}</span>
         </template>
       </el-table-column>
