@@ -217,14 +217,14 @@
       </template>
     </el-dialog>
 
-    <el-drawer v-model="detail.open" direction="rtl" size="min(540px, 94vw)" class="source-drawer">
+    <el-dialog v-model="detail.open" width="min(640px, 94vw)" top="8vh" class="source-dialog">
       <template #header>
         <div v-if="detailRow">
-          <div class="source-drawer-title">
+          <div class="source-dialog-title">
             <span class="mono">{{ detailRow.sourceKey }}</span>
             <el-tag size="small" type="info">{{ detailRow.origin === 'ADMIN' ? '管理端' : '配置文件' }}</el-tag>
           </div>
-          <div class="source-drawer-sub">契约来源详情</div>
+          <div class="source-dialog-sub">契约来源详情</div>
         </div>
       </template>
       <template v-if="detailRow">
@@ -303,7 +303,7 @@
         <el-button v-if="detailRow" :loading="detailRow._syncing" @click="syncOne(detailRow)">立即对账</el-button>
         <el-button v-if="detailRow" type="primary" @click="editFromDetail">编辑来源</el-button>
       </template>
-    </el-drawer>
+    </el-dialog>
 
     <el-dialog v-model="result.open" title="对账结果" width="720px">
       <el-table :data="result.reports" max-height="420" empty-text="没有对账结果">

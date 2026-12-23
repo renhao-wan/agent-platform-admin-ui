@@ -11,6 +11,33 @@
       </div>
     </div>
 
+    <section v-loading="platformTrend.loading" class="platform-trend">
+      <div class="platform-trend-side">
+        <div class="platform-trend-title">平台近 14 天用量</div>
+        <div class="hint">全部调用方汇总，按自然日统计</div>
+        <div class="platform-trend-stats">
+          <div class="platform-trend-stat">
+            <span>调用次数</span>
+            <b>{{ formatNum(platformSummary.calls) }}</b>
+          </div>
+          <div class="platform-trend-stat">
+            <span>Tokens 消耗</span>
+            <b>{{ formatNum(platformSummary.tokens) }}</b>
+          </div>
+        </div>
+      </div>
+      <div class="platform-trend-charts">
+        <div class="platform-trend-chart">
+          <div class="trend-card-head"><span>每日调用次数</span></div>
+          <UsageTrendChart :points="platformTrend.data?.points || []" value-key="calls" label="次" tone="positive" />
+        </div>
+        <div class="platform-trend-chart">
+          <div class="trend-card-head"><span>每日 Tokens 消耗</span></div>
+          <UsageTrendChart :points="platformTrend.data?.points || []" value-key="totalTokens" label="tokens" tone="accent" />
+        </div>
+      </div>
+    </section>
+
     <div class="toolbar">
       <el-input v-model="filters.keyword" placeholder="按调用方标识 / 名称搜索" clearable style="width:240px" />
       <el-select v-model="filters.enabled" placeholder="全部状态" clearable style="width:140px">
@@ -58,7 +85,7 @@
       <el-table-column v-if="visible.createdAt" label="创建时间" width="170">
         <template #default="{ row }">{{ formatWhen(row.createdAt) }}</template>
       </el-table-column>
-      <el-table-column v-if="visible.actions" label="操作" width="160" fixed="right">
+      <el-table-column v-if="visible.actions" label="操作" width="132">
         <template #default="{ row }">
           <el-button text type="primary" size="small" @click="openDetail(row)">会话与用量</el-button>
         </template>
@@ -114,36 +141,100 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="detail.open" :title="`调用方 ${detail.clientId} · 会话与用量`" width="760px">
-      <div v-loading="detail.loading">
-        <div v-if="detail.usage" class="stats-row">
-          <div class="stat-chip"><b>{{ detail.usage.totalTokens }}</b>总 tokens</div>
-          <div class="stat-chip"><b>{{ detail.usage.promptTokens }}</b>输入 tokens</div>
-          <div class="stat-chip"><b>{{ detail.usage.completionTokens }}</b>输出 tokens</div>
-          <div class="stat-chip"><b>{{ detail.usage.calls }}</b>调用次数</div>
+    <el-dialog v-model="detail.open" width="min(900px, 94vw)" top="5vh" class="client-dialog">
+      <template #header>
+        <div v-if="detail.client">
+          <div class="client-dialog-title">
+            <span class="mono">{{ detail.client.clientId }}</span>
+            <el-tag size="small" type="info">{{ detail.client.authTypeLabel || detail.client.authType || '—' }}</el-tag>
+            <el-tag size="small" :type="detail.client.enabled ? 'success' : 'info'">
+              {{ detail.client.enabled ? '启用' : '停用' }}
+            </el-tag>
+          </div>
+          <div class="client-dialog-sub">{{ detail.client.name }} · 会话与用量</div>
         </div>
-        <el-table :data="detail.sessions" max-height="360" empty-text="该调用方暂无会话">
-          <el-table-column prop="sessionKey" label="会话标识" min-width="220">
-            <template #default="{ row }"><span class="mono">{{ row.sessionKey }}</span></template>
-          </el-table-column>
-          <el-table-column prop="userId" label="用户 ID" width="100" align="right" />
-          <el-table-column prop="clientId" label="调用方" width="120" />
-          <el-table-column label="创建时间" width="170">
-            <template #default="{ row }">{{ formatWhen(row.createdAt) }}</template>
-          </el-table-column>
-        </el-table>
+      </template>
+      <div v-loading="detail.loading" class="client-detail-body">
+        <template v-if="detail.usage">
+          <div class="client-kpis">
+            <div class="client-kpi">
+              <span class="kpi-label">总 tokens</span>
+              <b class="kpi-value">{{ formatNum(detail.usage.totalTokens) }}</b>
+            </div>
+            <div class="client-kpi">
+              <span class="kpi-label">输入 tokens</span>
+              <b class="kpi-value">{{ formatNum(detail.usage.promptTokens) }}</b>
+            </div>
+            <div class="client-kpi">
+              <span class="kpi-label">输出 tokens</span>
+              <b class="kpi-value">{{ formatNum(detail.usage.completionTokens) }}</b>
+            </div>
+            <div class="client-kpi">
+              <span class="kpi-label">调用次数</span>
+              <b class="kpi-value">{{ formatNum(detail.usage.calls) }}</b>
+            </div>
+          </div>
+
+          <section class="client-section">
+            <div class="client-section-head">
+              <span class="client-section-title">近 14 天趋势</span>
+              <span class="hint">按自然日聚合</span>
+            </div>
+            <div class="trend-grid">
+              <div class="trend-card">
+                <div class="trend-card-head">
+                  <span>调用次数</span>
+                  <b>{{ formatNum(trendSummary.calls) }}</b>
+                </div>
+                <UsageTrendChart :points="detail.trend?.points || []" value-key="calls" label="次" tone="positive" />
+              </div>
+              <div class="trend-card">
+                <div class="trend-card-head">
+                  <span>Tokens 消耗</span>
+                  <b>{{ formatNum(trendSummary.tokens) }}</b>
+                </div>
+                <UsageTrendChart :points="detail.trend?.points || []" value-key="totalTokens" label="tokens" tone="accent" />
+              </div>
+            </div>
+          </section>
+
+          <section class="client-section">
+            <div class="client-section-head">
+              <span class="client-section-title">会话列表</span>
+              <span class="hint">共 {{ detail.sessions.length }} 个会话</span>
+            </div>
+            <el-table :data="detail.sessions" max-height="320" empty-text="该调用方暂无会话">
+              <el-table-column label="会话" min-width="220">
+                <template #default="{ row }">
+                  <div class="client-session-title">{{ row.title || '新对话' }}</div>
+                  <div class="mono client-session-key" :title="row.sessionKey">{{ row.sessionKey }}</div>
+                </template>
+              </el-table-column>
+              <el-table-column label="用户" width="86">
+                <template #default="{ row }">用户 #{{ row.userId ?? '—' }}</template>
+              </el-table-column>
+              <el-table-column label="创建时间" width="160">
+                <template #default="{ row }">{{ formatWhen(row.createdAt) }}</template>
+              </el-table-column>
+            </el-table>
+          </section>
+        </template>
       </div>
+      <template #footer>
+        <el-button @click="detail.open = false">关闭</el-button>
+      </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { request, formatWhen, buildQuery } from '../api/http'
 import { useServerList } from '../composables/useServerList'
 import { useColumnPrefs } from '../composables/useColumnPrefs'
 import ColumnSettings from '../components/ColumnSettings.vue'
+import UsageTrendChart from '../components/UsageTrendChart.vue'
 
 const columns = [
   { key: 'clientId', label: '调用方标识', locked: true },
@@ -172,7 +263,26 @@ const {
 )
 const create = reactive({ open: false, clientId: '', name: '', submitting: false })
 const secret = reactive({ open: false, client: null, value: '' })
-const detail = reactive({ open: false, clientId: '', loading: false, usage: null, sessions: [] })
+const detail = reactive({ open: false, client: null, loading: false, usage: null, trend: null, sessions: [] })
+const platformTrend = reactive({ loading: false, data: null })
+
+const platformSummary = computed(() => {
+  return (platformTrend.data?.points || []).reduce((acc, point) => ({
+    calls: acc.calls + Number(point.calls || 0),
+    tokens: acc.tokens + Number(point.totalTokens || 0)
+  }), { calls: 0, tokens: 0 })
+})
+
+const trendSummary = computed(() => {
+  return (detail.trend?.points || []).reduce((acc, point) => ({
+    calls: acc.calls + Number(point.calls || 0),
+    tokens: acc.tokens + Number(point.totalTokens || 0)
+  }), { calls: 0, tokens: 0 })
+})
+
+function formatNum(value) {
+  return Number(value || 0).toLocaleString('zh-CN')
+}
 
 function openCreate() {
   create.clientId = ''
@@ -247,16 +357,19 @@ async function toggle(row, enabled) {
 
 async function openDetail(row) {
   detail.open = true
-  detail.clientId = row.clientId
+  detail.client = row
   detail.loading = true
   detail.usage = null
+  detail.trend = null
   detail.sessions = []
   try {
-    const [usage, sessions] = await Promise.all([
+    const [usage, trend, sessions] = await Promise.all([
       request(`/admin/clients/${encodeURIComponent(row.clientId)}/usage`),
+      request(`/admin/clients/${encodeURIComponent(row.clientId)}/usage/trend?days=14`),
       request(`/admin/clients/${encodeURIComponent(row.clientId)}/sessions`)
     ])
     detail.usage = usage
+    detail.trend = trend
     detail.sessions = sessions || []
   } catch (e) {
     ElMessage.error(e.message || '加载失败')
@@ -265,5 +378,19 @@ async function openDetail(row) {
   }
 }
 
-onMounted(load)
+async function loadPlatformTrend() {
+  platformTrend.loading = true
+  try {
+    platformTrend.data = await request('/admin/clients/usage/trend?days=14')
+  } catch (_) {
+    platformTrend.data = null
+  } finally {
+    platformTrend.loading = false
+  }
+}
+
+onMounted(() => {
+  load()
+  loadPlatformTrend()
+})
 </script>
