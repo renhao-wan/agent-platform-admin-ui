@@ -30,7 +30,13 @@
       <el-table-column v-if="visible.externalUserId" prop="externalUserId" label="外部用户标识" min-width="220">
         <template #default="{ row }">
           <span v-if="row.provider === 'platform'" class="hint">随平台账号自动创建</span>
-          <span v-else class="mono">{{ row.externalUserId }}</span>
+          <span v-else class="ext-id-cell">
+            <span class="mono ext-id-text" :title="row.externalUserId">{{ maskExternalId(row.externalUserId) }}</span>
+            <el-button text size="small" class="copy-id-btn" aria-label="复制外部用户标识" title="复制外部用户标识"
+                       @click="copyExternalId(row.externalUserId)">
+              <el-icon><CopyDocument /></el-icon>
+            </el-button>
+          </span>
         </template>
       </el-table-column>
       <el-table-column v-if="visible.userId" label="平台用户" min-width="180">
@@ -100,6 +106,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { CopyDocument } from '@element-plus/icons-vue'
 import { request, formatWhen, buildQuery } from '../api/http'
 import { useServerList } from '../composables/useServerList'
 import { useColumnPrefs } from '../composables/useColumnPrefs'
@@ -169,6 +176,32 @@ function userLabel(id) {
 function identityUserLabel(row) {
   if (row.username) return row.username
   return userLabel(row.userId)
+}
+
+function maskExternalId(value) {
+  const text = String(value || '')
+  if (text.length <= 16) return text
+  return `${text.slice(0, 8)}…${text.slice(-6)}`
+}
+
+async function copyExternalId(value) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(value)
+    } else {
+      const ta = document.createElement('textarea')
+      ta.value = value
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      ta.remove()
+    }
+    ElMessage.success('已复制外部用户标识')
+  } catch (_) {
+    ElMessage.warning('复制失败，请手动复制')
+  }
 }
 
 async function loadProviders() {
