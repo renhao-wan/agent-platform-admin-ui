@@ -1292,6 +1292,7 @@ body {
   margin-top: 6px;
   padding: 0 6px 2px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .session-list {
@@ -1407,14 +1408,16 @@ body {
 .tool-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
 }
 
 .tool-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
   border-radius: 6px;
-  overflow: hidden;
+  transition: background-color 0.15s ease;
+}
+
+.tool-card.expanded {
+  background: var(--active);
 }
 
 .tool-head {
@@ -1422,8 +1425,9 @@ body {
   align-items: flex-start;
   gap: 8px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 7px 6px 7px 8px;
   border: 0;
+  border-radius: 6px;
   background: transparent;
   color: inherit;
   font-family: inherit;
@@ -1434,6 +1438,10 @@ body {
 
 .tool-head:hover {
   background: var(--hover);
+}
+
+.tool-card.expanded .tool-head:hover {
+  background: transparent;
 }
 
 .tool-head:focus-visible {
@@ -1461,17 +1469,17 @@ body {
   transition: transform 0.15s ease, color 0.15s ease;
 }
 
-.tool-head:hover .chevron {
+.tool-head:hover .chevron,
+.tool-head .chevron.open {
   color: var(--muted);
 }
 
 .tool-head .chevron.open {
   transform: rotate(180deg);
-  color: var(--muted);
 }
 
 .tool-card .tool-desc {
-  padding: 0 10px 9px;
+  padding: 0 8px 9px;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.55;
