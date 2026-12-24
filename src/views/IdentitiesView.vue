@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h1>入站身份绑定</h1>
-        <div class="sub">身份提供方账号（提供方 + 外部用户标识）↔ 平台用户。所有登录方式统一按身份提供方查找平台账号：平台账号随平台用户自动创建（只读），飞书等外部身份在此绑定、解绑；当前已接入的提供方由平台注册。</div>
+        <div class="sub">入站身份（身份提供方账号 ↔ 平台用户）。所有登录方式统一按身份提供方查找平台账号：平台账号的登录身份随账号自动创建，飞书等外部身份由本人自助绑定或管理员在此绑定、解绑；当前已接入的提供方由平台注册。</div>
       </div>
       <div>
         <el-button @click="load">刷新</el-button>
@@ -27,16 +27,21 @@
       <el-table-column v-if="visible.provider" label="身份提供方" width="130">
         <template #default="{ row }">{{ providerLabel(row.provider) }}</template>
       </el-table-column>
-      <el-table-column v-if="visible.externalUserId" prop="externalUserId" label="外部用户标识" min-width="220">
+      <el-table-column v-if="visible.externalUserId" label="外部用户" min-width="240">
         <template #default="{ row }">
-          <span v-if="row.provider === 'platform'" class="hint">随平台账号自动创建</span>
-          <span v-else class="ext-id-cell">
-            <span class="mono ext-id-text" :title="row.externalUserId">{{ maskExternalId(row.externalUserId) }}</span>
-            <el-button text size="small" class="copy-id-btn" aria-label="复制外部用户标识" title="复制外部用户标识"
-                       @click="copyExternalId(row.externalUserId)">
-              <el-icon><CopyDocument /></el-icon>
-            </el-button>
-          </span>
+          <div class="ext-user-cell">
+            <div class="ext-user-name">
+              {{ row.displayName || (providerMeta(row.provider).autoProvisionedIdentity ? row.externalUserId : maskExternalId(row.externalUserId)) }}
+            </div>
+            <div v-if="providerMeta(row.provider).autoProvisionedIdentity" class="hint">随平台账号自动创建</div>
+            <span v-else class="ext-id-cell">
+              <span class="mono ext-id-text" :title="row.externalUserId">{{ maskExternalId(row.externalUserId) }}</span>
+              <el-button text size="small" class="copy-id-btn" aria-label="复制外部用户标识" title="复制外部用户标识"
+                         @click="copyExternalId(row.externalUserId)">
+                <el-icon><CopyDocument /></el-icon>
+              </el-button>
+            </span>
+          </div>
         </template>
       </el-table-column>
       <el-table-column v-if="visible.userId" label="平台用户" min-width="180">
@@ -45,13 +50,18 @@
           <span v-else class="hint">未知用户</span>
         </template>
       </el-table-column>
+      <el-table-column v-if="visible.boundVia" label="绑定方式" width="140">
+        <template #default="{ row }">{{ boundViaLabel(row.boundVia) }}</template>
+      </el-table-column>
       <el-table-column v-if="visible.updatedAt" label="更新时间" width="170">
         <template #default="{ row }">{{ formatWhen(row.updatedAt) }}</template>
       </el-table-column>
-      <el-table-column v-if="visible.actions" label="操作" width="140" fixed="right">
+      <el-table-column v-if="visible.actions" label="操作" width="200" fixed="right">
         <template #default="{ row }">
-          <el-button v-if="isManualBindable(row.provider)" text type="danger" size="small" @click="unbind(row)">解绑</el-button>
-          <el-tooltip v-else :content="providerDisabledReason(row.provider)" placement="top">
+          <el-button v-if="providerMeta(row.provider).displayNameLookup" text type="primary" size="small"
+                     :loading="refreshingKey === keyOf(row)" @click="refreshProfile(row)">刷新资料</el-button>
+          <el-button v-if="providerMeta(row.provider).manualBinding" text type="danger" size="small" @click="unbind(row)">解绑</el-button>
+          <el-tooltip v-if="!providerMeta(row.provider).manualBinding" :content="providerMeta(row.provider).manualBindingDisabledReason || '该身份提供方不支持手工维护'" placement="top">
             <span class="hint">只读</span>
           </el-tooltip>
         </template>
@@ -119,8 +129,9 @@ const manualProviders = computed(() => providers.value.filter(p => p.manualBindi
 
 const columns = [
   { key: 'provider', label: '身份提供方' },
-  { key: 'externalUserId', label: '外部用户标识', locked: true },
+  { key: 'externalUserId', label: '外部用户', locked: true },
   { key: 'userId', label: '平台用户' },
+  { key: 'boundVia', label: '绑定方式' },
   { key: 'updatedAt', label: '更新时间' },
   { key: 'actions', label: '操作', locked: true }
 ]
@@ -154,21 +165,52 @@ function roleLabel(user) {
   return names.length ? names.join('、') : '—'
 }
 
+function providerMeta(provider) {
+  return providers.value.find(p => p.provider === provider)
+    || {
+      provider,
+      label: provider || '—',
+      manualBinding: false,
+      autoProvisionedIdentity: false,
+      displayNameLookup: false,
+      manualBindingDisabledReason: '该身份提供方不支持手工维护'
+    }
+}
+
 function providerLabel(provider) {
-  const found = providers.value.find(p => p.provider === provider)
-  return found ? found.label : (provider || '—')
+  return providerMeta(provider).label
 }
 
 function providerOptionLabel(provider) {
   return `${provider.label}（${provider.provider}）`
 }
 
-function isManualBindable(provider) {
-  return !!providers.value.find(p => p.provider === provider && p.manualBinding)
+function boundViaLabel(value) {
+  if (value === 'auto') return '随账号自动创建'
+  if (value === 'manual') return '管理员绑定'
+  if (value === 'self') return '本人自助'
+  return '—'
 }
 
-function providerDisabledReason(provider) {
-  return providers.value.find(p => p.provider === provider)?.manualBindingDisabledReason || '该身份提供方不支持手工维护'
+const refreshingKey = ref('')
+
+function keyOf(row) {
+  return `${row.provider}/${row.externalUserId}`
+}
+
+async function refreshProfile(row) {
+  refreshingKey.value = keyOf(row)
+  try {
+    await request(`/admin/identities/${encodeURIComponent(row.provider)}/${encodeURIComponent(row.externalUserId)}/refresh-profile`, {
+      method: 'POST'
+    })
+    ElMessage.success('资料已刷新')
+    await load()
+  } catch (e) {
+    ElMessage.error(e.message || '刷新资料失败')
+  } finally {
+    refreshingKey.value = ''
+  }
 }
 
 function userLabel(id) {
@@ -263,7 +305,7 @@ async function submitBind() {
 async function unbind(row) {
   try {
     await ElMessageBox.confirm(
-      `解绑 ${providerLabel(row.provider)} / ${row.externalUserId}？解绑后该外部用户将无法通过该身份进入平台。`,
+      `解绑 ${providerLabel(row.provider)} / ${row.displayName || row.externalUserId}？解绑后该外部用户将无法通过该身份进入平台。`,
       '解绑身份', { type: 'warning', confirmButtonText: '解绑', cancelButtonText: '取消' }
     )
   } catch (_) {

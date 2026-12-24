@@ -4,6 +4,7 @@ import { request } from './api/http'
 import AdminLayout from './layout/AdminLayout.vue'
 import LoginView from './views/LoginView.vue'
 import BindTokenView from './views/BindTokenView.vue'
+import BindAccountView from './views/BindAccountView.vue'
 import ChatView from './views/ChatView.vue'
 import UsersView from './views/UsersView.vue'
 import RbacView from './views/RbacView.vue'
@@ -15,10 +16,12 @@ import SourcesView from './views/SourcesView.vue'
 import ToolsView from './views/ToolsView.vue'
 import ModelsView from './views/ModelsView.vue'
 import UserTokensView from './views/UserTokensView.vue'
+import SharedAccountsView from './views/SharedAccountsView.vue'
 
 const routes = [
   { path: '/login', component: LoginView, meta: { public: true } },
   { path: '/bind-token', component: BindTokenView, meta: { public: true } },
+  { path: '/bind-account', component: BindAccountView, meta: { public: true } },
   {
     path: '/',
     component: AdminLayout,
@@ -29,6 +32,7 @@ const routes = [
       { path: 'rbac', component: RbacView, meta: { title: '平台角色', perm: 'admin:rbac' } },
       { path: 'business-roles', component: BusinessRolesView, meta: { title: '业务角色', perm: 'admin:tool-permissions' } },
       { path: 'mappings', component: MappingsView, meta: { title: '业务系统映射', perm: 'admin:mappings' } },
+      { path: 'shared-accounts', component: SharedAccountsView, meta: { title: '共享服务账号', perm: 'admin:sources' } },
       { path: 'identities', component: IdentitiesView, meta: { title: '入站身份绑定', perm: 'admin:identities' } },
       { path: 'user-tokens', component: UserTokensView, meta: { title: '个人令牌绑定', perm: 'admin:user-tokens' } },
       { path: 'clients', component: ClientsView, meta: { title: '调用方', perm: 'admin:clients' } },
