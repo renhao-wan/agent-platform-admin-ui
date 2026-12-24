@@ -70,9 +70,18 @@
       <el-table-column v-if="visible.createdAt" label="创建时间" width="170">
         <template #default="{ row }">{{ formatWhen(row.createdAt) }}</template>
       </el-table-column>
-      <el-table-column v-if="visible.actions" label="操作" width="132">
+      <el-table-column v-if="visible.actions" label="操作" width="190">
         <template #default="{ row }">
           <el-button text type="primary" size="small" @click="openDetail(row)">会话与用量</el-button>
+          <el-button
+            text
+            type="danger"
+            size="small"
+            :disabled="!row.toggleable || row.enabled"
+            :title="!row.toggleable ? '平台维护的调用方不能删除'
+              : row.enabled ? '请先停用调用方再删除' : '删除调用方（历史会话与用量保留）'"
+            @click="removeClient(row)"
+          >删除</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -324,6 +333,39 @@ async function toggle(row, enabled) {
     ElMessage.success(enabled ? '已启用' : '已停用')
   } catch (e) {
     ElMessage.error(e.message || '操作失败')
+  } finally {
+    row._busy = false
+  }
+}
+
+async function removeClient(row) {
+  if (!row.toggleable) return ElMessage.warning('该调用方的认证方式由平台维护，不能删除')
+  if (row.enabled) return ElMessage.warning('请先停用调用方再删除')
+  let confirmId
+  try {
+    const result = await ElMessageBox.prompt(
+      `将永久删除调用方「${row.clientId}」及其密钥摘要；历史会话与用量记录保留。此操作不可恢复，请输入调用方标识「${row.clientId}」确认。`,
+      '删除调用方',
+      {
+        type: 'warning',
+        confirmButtonText: '确认删除',
+        cancelButtonText: '取消',
+        inputPlaceholder: row.clientId,
+        inputValidator: value => value === row.clientId || `请输入完整的调用方标识「${row.clientId}」`
+      }
+    )
+    confirmId = result.value
+  } catch (_) {
+    return
+  }
+  if (confirmId !== row.clientId) return
+  row._busy = true
+  try {
+    await request(`/admin/clients/${encodeURIComponent(row.clientId)}`, { method: 'DELETE' })
+    ElMessage.success('调用方已删除')
+    await load()
+  } catch (e) {
+    ElMessage.error(e.message || '删除失败')
   } finally {
     row._busy = false
   }

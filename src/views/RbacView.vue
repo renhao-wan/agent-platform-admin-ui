@@ -2,8 +2,8 @@
   <div class="page-card">
     <div class="page-head">
       <div>
-        <h1>角色权限</h1>
-        <div class="sub">角色与权限按目录分组展示；保存后下一个请求生效。权限码支持 * 与前缀通配（如 booking:*）。</div>
+        <h1>平台角色与权限</h1>
+        <div class="sub">平台角色只管理管理后台的平台权限（如用户、角色、来源、工具目录、模型配置等），与业务工具权限互不推导。权限码支持 * 与前缀通配；保存后下一个请求生效。</div>
       </div>
       <div>
         <el-button @click="load">刷新</el-button>
@@ -88,7 +88,7 @@
 
             <div class="role-foot">
               <div class="add-row">
-                <el-input v-model="custom[activeRole.code]" size="small" placeholder="追加自定义权限码，如 booking:list 或 booking:*"
+                <el-input v-model="custom[activeRole.code]" size="small" placeholder="追加自定义平台权限码，如 admin:audit 或 admin:*"
                           @keyup.enter="addCustom(activeRole.code)" />
                 <el-button size="small" @click="addCustom(activeRole.code)">追加</el-button>
               </div>
@@ -108,7 +108,13 @@
 
       <el-tab-pane v-if="hasPerm('admin:audit')" label="审计日志" name="audit">
         <div class="toolbar">
-          <span class="hint">共 {{ auditTotal }} 条变更记录</span>
+          <span class="hint">
+            共 {{ auditTotal }} 条变更记录
+            <template v-if="auditRetentionDays"> · 保留最近 {{ auditRetentionDays }} 天，过期记录由每日任务自动清理</template>
+            <template v-else-if="auditRetentionError"> · 保留期信息加载失败：{{ auditRetentionError }}</template>
+          </span>
+          <span style="flex:1"></span>
+          <el-button size="small" :loading="purgingAudit" @click="purgeAudit">清理过期记录</el-button>
         </div>
         <el-table v-loading="auditLoading" :data="auditRows" empty-text="暂无审计记录">
           <el-table-column label="时间" width="170">
@@ -181,6 +187,9 @@ const auditTotal = ref(0)
 const auditPage = ref(1)
 const auditSize = ref(20)
 const auditLoading = ref(false)
+const purgingAudit = ref(false)
+const auditRetentionDays = ref(null)
+const auditRetentionError = ref('')
 
 const roleDialog = reactive({ open: false, editing: false, code: '', name: '', description: '', submitting: false })
 
@@ -290,6 +299,43 @@ async function loadAudit() {
   }
 }
 
+async function loadRetention() {
+  auditRetentionError.value = ''
+  try {
+    const data = await request('/admin/rbac/audit/retention')
+    auditRetentionDays.value = data?.retentionDays ?? null
+  } catch (e) {
+    auditRetentionDays.value = null
+    auditRetentionError.value = e.message || '加载保留期失败'
+  }
+}
+
+async function purgeAudit() {
+  const daysText = auditRetentionDays.value ? `保留期 ${auditRetentionDays.value} 天的` : '早于保留期的'
+  try {
+    await ElMessageBox.confirm(
+      `将清理${daysText}审计日志，该操作不可恢复，确认继续？`,
+      '清理过期审计日志',
+      { type: 'warning', confirmButtonText: '清理', cancelButtonText: '取消' }
+    )
+  } catch (_) {
+    return
+  }
+  purgingAudit.value = true
+  try {
+    const result = await request('/admin/rbac/audit/purge', { method: 'POST' })
+    ElMessage.success(result?.deleted > 0
+      ? `已清理 ${result.deleted} 条过期审计日志`
+      : '没有过期的审计日志')
+    auditPage.value = 1
+    await loadAudit()
+  } catch (e) {
+    ElMessage.error(e.message || '清理审计日志失败')
+  } finally {
+    purgingAudit.value = false
+  }
+}
+
 async function save(code) {
   saving[code] = true
   try {
@@ -368,6 +414,6 @@ async function removeRole(role) {
 
 onMounted(async () => {
   await load()
-  if (hasPerm('admin:audit')) await loadAudit()
+  if (hasPerm('admin:audit')) await Promise.all([loadAudit(), loadRetention()])
 })
 </script>

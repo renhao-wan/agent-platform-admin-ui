@@ -75,13 +75,15 @@
       <el-table-column v-if="visible.lastSuccess" label="最近成功" width="156">
         <template #default="{ row }">{{ formatWhen(row.lastSuccessAt) }}</template>
       </el-table-column>
-      <el-table-column v-if="visible.actions" label="操作" width="184">
+      <el-table-column v-if="visible.actions" label="操作" width="244">
         <template #default="{ row }">
           <span class="source-actions">
             <el-button text type="primary" size="small" @click="openDetail(row)">详情</el-button>
             <el-button text type="primary" size="small" :loading="row._syncing" @click="syncOne(row)">对账</el-button>
             <el-button text type="primary" size="small" @click="openForm(row)">编辑</el-button>
             <el-button v-if="row.status !== 'RETIRED'" text type="danger" size="small" @click="retire(row)">下线</el-button>
+            <el-button v-else-if="row.origin === 'ADMIN'" text type="danger" size="small"
+                       @click="purge(row)">彻底删除</el-button>
           </span>
         </template>
       </el-table-column>
@@ -788,6 +790,34 @@ async function retire(row) {
     await load()
   } catch (e) {
     ElMessage.error(e.message || '下线失败')
+  }
+}
+
+async function purge(row) {
+  let confirmKey
+  try {
+    const result = await ElMessageBox.prompt(
+      `将永久删除来源「${row.sourceKey}」及其名下工具、连接配置、凭证、业务映射与个人令牌；历史会话与用量保留。此操作不可恢复，请输入来源标识「${row.sourceKey}」确认。`,
+      '彻底删除来源',
+      {
+        type: 'warning',
+        confirmButtonText: '确认彻底删除',
+        cancelButtonText: '取消',
+        inputPlaceholder: row.sourceKey,
+        inputValidator: value => value === row.sourceKey || `请输入完整的来源标识「${row.sourceKey}」`
+      }
+    )
+    confirmKey = result.value
+  } catch (_) {
+    return
+  }
+  if (confirmKey !== row.sourceKey) return
+  try {
+    await request(`/admin/sources/${encodeURIComponent(row.sourceKey)}/permanent`, { method: 'DELETE' })
+    ElMessage.success('来源已彻底删除')
+    await load()
+  } catch (e) {
+    ElMessage.error(e.message || '彻底删除失败')
   }
 }
 

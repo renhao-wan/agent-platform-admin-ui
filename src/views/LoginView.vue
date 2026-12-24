@@ -71,8 +71,10 @@ async function submit() {
     setAuth({
       token: result.token,
       name: form.username.trim(),
-      roles: result.roles,
-      permissions: result.permissions
+      platformRoles: result.platformRoles,
+      businessRoles: result.businessRoles,
+      platformPermissions: result.platformPermissions,
+      businessPermissions: result.businessPermissions
     })
     const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
       ? route.query.redirect : '/chat'

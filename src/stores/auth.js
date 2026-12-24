@@ -2,8 +2,10 @@ import { reactive } from 'vue'
 
 const TOKEN_KEY = 'idt_admin_token'
 const NAME_KEY = 'idt_admin_name'
-const ROLES_KEY = 'idt_admin_roles'
-const PERM_KEY = 'idt_admin_permissions'
+const PLATFORM_ROLES_KEY = 'idt_admin_platform_roles'
+const BUSINESS_ROLES_KEY = 'idt_admin_business_roles'
+const PLATFORM_PERM_KEY = 'idt_admin_platform_permissions'
+const BUSINESS_PERM_KEY = 'idt_admin_business_permissions'
 
 /** 当前标签页正在查看的调试会话；随登录态一起清理，避免切换账号后沿用上一个账号的会话 */
 export const CHAT_SESSION_KEY = 'idt_admin_chat_session'
@@ -20,30 +22,47 @@ function readList(key) {
 export const auth = reactive({
   token: sessionStorage.getItem(TOKEN_KEY) || '',
   name: sessionStorage.getItem(NAME_KEY) || '',
-  roles: readList(ROLES_KEY),
-  permissions: readList(PERM_KEY)
+  platformRoles: readList(PLATFORM_ROLES_KEY),
+  businessRoles: readList(BUSINESS_ROLES_KEY),
+  platformPermissions: readList(PLATFORM_PERM_KEY),
+  businessPermissions: readList(BUSINESS_PERM_KEY)
 })
 
-export function setAuth({ token, name, roles, permissions }) {
+export function setAuth({
+  token,
+  name,
+  platformRoles,
+  businessRoles,
+  platformPermissions,
+  businessPermissions
+}) {
   auth.token = token || ''
   auth.name = name || ''
-  auth.roles = Array.isArray(roles) ? roles : []
-  auth.permissions = Array.isArray(permissions) ? permissions : []
+  auth.platformRoles = Array.isArray(platformRoles) ? platformRoles : []
+  auth.businessRoles = Array.isArray(businessRoles) ? businessRoles : []
+  auth.platformPermissions = Array.isArray(platformPermissions) ? platformPermissions : []
+  auth.businessPermissions = Array.isArray(businessPermissions) ? businessPermissions : []
   sessionStorage.setItem(TOKEN_KEY, auth.token)
   sessionStorage.setItem(NAME_KEY, auth.name)
-  sessionStorage.setItem(ROLES_KEY, JSON.stringify(auth.roles))
-  sessionStorage.setItem(PERM_KEY, JSON.stringify(auth.permissions))
+  sessionStorage.setItem(PLATFORM_ROLES_KEY, JSON.stringify(auth.platformRoles))
+  sessionStorage.setItem(BUSINESS_ROLES_KEY, JSON.stringify(auth.businessRoles))
+  sessionStorage.setItem(PLATFORM_PERM_KEY, JSON.stringify(auth.platformPermissions))
+  sessionStorage.setItem(BUSINESS_PERM_KEY, JSON.stringify(auth.businessPermissions))
 }
 
 export function clearAuth() {
   auth.token = ''
   auth.name = ''
-  auth.roles = []
-  auth.permissions = []
+  auth.platformRoles = []
+  auth.businessRoles = []
+  auth.platformPermissions = []
+  auth.businessPermissions = []
   sessionStorage.removeItem(TOKEN_KEY)
   sessionStorage.removeItem(NAME_KEY)
-  sessionStorage.removeItem(ROLES_KEY)
-  sessionStorage.removeItem(PERM_KEY)
+  sessionStorage.removeItem(PLATFORM_ROLES_KEY)
+  sessionStorage.removeItem(BUSINESS_ROLES_KEY)
+  sessionStorage.removeItem(PLATFORM_PERM_KEY)
+  sessionStorage.removeItem(BUSINESS_PERM_KEY)
   sessionStorage.removeItem(CHAT_SESSION_KEY)
 }
 
@@ -53,8 +72,9 @@ function permMatches(granted, required) {
   return granted.endsWith(':*') && required.startsWith(granted.slice(0, -1))
 }
 
+/** 管理后台菜单与路由只检查平台管理权限，业务工具权限不参与管理端鉴权。 */
 export function hasPerm(permission) {
-  return auth.permissions.some(p => permMatches(p, permission))
+  return auth.platformPermissions.some(p => permMatches(p, permission))
 }
 
 export function hasAnyPerm(permissions) {

@@ -147,7 +147,10 @@ const bindProviderHint = computed(() => {
 })
 
 function roleLabel(user) {
-  const names = (user.roleNames && user.roleNames.length ? user.roleNames : (user.roles || []))
+  const names = [
+    ...(user.platformRoleNames || user.platformRoles || []),
+    ...(user.businessRoleNames || user.businessRoles || [])
+  ]
   return names.length ? names.join('、') : '—'
 }
 

@@ -7,6 +7,7 @@ import BindTokenView from './views/BindTokenView.vue'
 import ChatView from './views/ChatView.vue'
 import UsersView from './views/UsersView.vue'
 import RbacView from './views/RbacView.vue'
+import BusinessRolesView from './views/BusinessRolesView.vue'
 import MappingsView from './views/MappingsView.vue'
 import IdentitiesView from './views/IdentitiesView.vue'
 import ClientsView from './views/ClientsView.vue'
@@ -25,7 +26,8 @@ const routes = [
     children: [
       { path: 'chat', component: ChatView, meta: { title: '对话调试' } },
       { path: 'users', component: UsersView, meta: { title: '用户管理', perm: 'admin:users' } },
-      { path: 'rbac', component: RbacView, meta: { title: '角色权限', perm: 'admin:rbac' } },
+      { path: 'rbac', component: RbacView, meta: { title: '平台角色', perm: 'admin:rbac' } },
+      { path: 'business-roles', component: BusinessRolesView, meta: { title: '业务角色', perm: 'admin:tool-permissions' } },
       { path: 'mappings', component: MappingsView, meta: { title: '业务系统映射', perm: 'admin:mappings' } },
       { path: 'identities', component: IdentitiesView, meta: { title: '入站身份绑定', perm: 'admin:identities' } },
       { path: 'user-tokens', component: UserTokensView, meta: { title: '个人令牌绑定', perm: 'admin:user-tokens' } },
@@ -55,8 +57,10 @@ router.beforeEach(async to => {
     setAuth({
       token: auth.token,
       name: me.username || auth.name,
-      roles: me.roles || [],
-      permissions: me.permissions || []
+      platformRoles: me.platformRoles || [],
+      businessRoles: me.businessRoles || [],
+      platformPermissions: me.platformPermissions || [],
+      businessPermissions: me.businessPermissions || []
     })
   } catch (_) {
     // 权限快照刷新失败（网络/服务端故障）：清空登录态回登录页，绝不静默沿用旧权限继续导航

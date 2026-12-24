@@ -110,17 +110,18 @@ const mobileOpen = ref(false)
 const passwordOpen = ref(false)
 const collapsed = ref(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1')
 
-const ROLE_LABELS = { ADMIN: '管理员', STAFF: '员工' }
+const ROLE_LABELS = { ADMIN: '管理员' }
 
 const groupLabel = computed(() => {
   const path = route.path
   if (path === '/chat') return '工作台'
-  if (path === '/users' || path === '/rbac') return '账号与权限'
-  return '接入治理'
+  if (path === '/sources' || path === '/tools' || path === '/business-roles') return '业务接入'
+  if (path === '/models') return '平台设置'
+  return '身份与访问'
 })
 
 const roleLabel = computed(() => {
-  const names = (auth.roles || []).map(r => ROLE_LABELS[r] || r)
+  const names = (auth.platformRoles || []).map(r => ROLE_LABELS[r] || r)
   return names.length ? names.join('、') : '—'
 })
 

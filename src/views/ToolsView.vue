@@ -71,8 +71,13 @@
             <span
               v-if="row.business.requiredPermission"
               class="policy-chip"
-              :title="`${row.business.requiredPermission}（${row.business.permissionOverridden ? '管理员设置' : '契约声明'}）`"
+              :title="`${row.business.requiredPermission}（${permissionSourceLabel(row)}）`"
             >{{ row.business.requiredPermission }}</span>
+            <span
+              v-if="row.business.permissionReviewRequired"
+              class="policy-chip policy-chip-review"
+              title="契约已移除权限声明，当前沿用上次生效权限，待管理员确认"
+            >权限待确认</span>
             <span
               v-if="row.business.requireConfirm"
               class="policy-chip policy-chip-confirm"
@@ -186,9 +191,12 @@
             <dd>
               <template v-if="viewingTool.business.requiredPermission">
                 <span class="policy-chip">{{ viewingTool.business.requiredPermission }}</span>
-                <span class="meta-note">{{ viewingTool.business.permissionOverridden ? '管理员设置' : '契约声明' }}</span>
+                <span class="meta-note">{{ permissionSourceLabel(viewingTool) }}</span>
               </template>
               <span v-else>无（全员可用）</span>
+              <span v-if="viewingTool.business.permissionReviewRequired" class="meta-note policy-review-note">
+                契约已移除权限声明，当前沿用上次生效权限；请到「治理策略」确认后再调用
+              </span>
             </dd>
           </div>
           <div class="fact">
@@ -282,6 +290,18 @@
         </el-form-item>
         <el-form-item label="权限要求">
           <div class="policy-field">
+            <el-alert
+              v-if="editing.business.permissionReviewRequired"
+              type="warning"
+              :closable="false"
+              show-icon
+              style="margin-bottom:10px"
+            >
+              <template #title>需要确认权限要求</template>
+              契约已移除该工具的权限声明。为避免工具静默变为公开，当前仍沿用上次生效权限
+              <span class="mono">{{ editing.business.retainedRequiredPermission || editing.business.requiredPermission || '—' }}</span>。
+              选择「跟随契约」将清除权限要求（所有登录用户可用）；选择「管理员设置」可指定新的权限要求。
+            </el-alert>
             <el-radio-group v-model="form.permissionMode">
               <el-radio value="contract">跟随契约</el-radio>
               <el-radio value="manual">管理员设置</el-radio>
@@ -416,6 +436,12 @@ function statusOf(row) {
     : { label: '未启用', tone: 'muted' }
 }
 
+function permissionSourceLabel(row) {
+  if (row.business.permissionOverridden) return '管理员设置'
+  if (row.business.permissionReviewRequired) return '待管理员确认（暂沿用上次生效权限）'
+  return '契约声明'
+}
+
 function setType(value) {
   if (filters.type === value) return
   filters.type = value
@@ -467,8 +493,14 @@ function openPolicy(row) {
   if (!isBusinessRow(row) || !row.business.present) return
   editing.value = row
   form.enabled = !!row.business.enabled
-  form.permissionMode = row.business.permissionOverridden ? 'manual' : 'contract'
-  form.requiredPermission = row.business.permissionOverridden ? (row.business.requiredPermission || '') : ''
+  form.permissionMode = row.business.permissionOverridden || row.business.permissionReviewRequired
+    ? 'manual'
+    : 'contract'
+  form.requiredPermission = row.business.permissionOverridden
+    ? (row.business.requiredPermission || '')
+    : (row.business.permissionReviewRequired
+      ? (row.business.retainedRequiredPermission || row.business.requiredPermission || '')
+      : '')
   form.confirmMode = row.business.confirmOverridden ? 'manual' : 'contract'
   form.requireConfirm = !!row.business.requireConfirm
   dialogVisible.value = true
@@ -650,6 +682,19 @@ onMounted(refreshAll)
   box-shadow: inset 0 0 0 1px var(--pill-warning-border);
   color: var(--pill-warning-ink);
   font-family: var(--font);
+}
+
+.policy-chip-review {
+  background: var(--pill-warning-bg);
+  box-shadow: inset 0 0 0 1px var(--pill-warning-border);
+  color: var(--pill-warning-ink);
+  font-family: var(--font);
+}
+
+.policy-review-note {
+  flex-basis: 100%;
+  color: var(--warning);
+  white-space: normal;
 }
 
 .cell-ellipsis {
