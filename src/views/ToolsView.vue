@@ -663,18 +663,19 @@ onMounted(refreshAll)
 .policy-chip {
   display: inline-flex;
   align-items: center;
-  max-width: 112px;
-  height: 20px;
-  padding: 0 6px;
-  overflow: hidden;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 20px;
+  padding: 2px 6px;
   border-radius: 4px;
   background: var(--pill-accent-bg);
   color: var(--pill-accent-ink);
   font-family: var(--font-mono);
   font-size: 11px;
-  line-height: 1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-all;
 }
 
 .policy-chip-confirm {
