@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h1>调用方</h1>
-        <div class="sub">统一管理所有请求入口：管理后台、飞书机器人与第三方系统。每个调用方配置一种认证方式，平台按认证方式识别请求，会话与用量统一按调用方归因。调用方密钥只在创建成功时展示一次明文，库内只存摘要。</div>
+        <div class="sub">统一管理所有对话入口：管理后台、飞书机器人与第三方系统。每个调用方配置一种认证方式，平台按认证方式识别请求，会话与用量统一按调用方归因；停用后该入口不能发起或继续对话（返回服务暂不可用），不影响登录、角色与历史数据。调用方密钥只在创建成功时展示一次明文，库内只存摘要。</div>
       </div>
       <div>
         <el-button @click="load">刷新</el-button>
@@ -48,13 +48,8 @@
       </el-table-column>
       <el-table-column v-if="visible.enabled" label="状态" width="120">
         <template #default="{ row }">
-          <el-switch v-if="row.toggleable" :model-value="row.enabled"
+          <el-switch :model-value="row.enabled"
                      :loading="row._busy" @change="val => toggle(row, val)" />
-          <el-tooltip v-else content="该认证方式由平台维护，不能在这里停用" placement="top">
-            <el-tag size="small" :type="row.enabled ? 'success' : 'info'">
-              {{ row.enabled ? '启用' : '停用' }}
-            </el-tag>
-          </el-tooltip>
         </template>
       </el-table-column>
       <el-table-column v-if="visible.secretConfigured" label="密钥" width="110">
@@ -77,8 +72,8 @@
             text
             type="danger"
             size="small"
-            :disabled="!row.toggleable || row.enabled"
-            :title="!row.toggleable ? '平台维护的调用方不能删除'
+            :disabled="!row.deletable || row.enabled"
+            :title="!row.deletable ? '平台内置调用方不能删除，只能停用'
               : row.enabled ? '请先停用调用方再删除' : '删除调用方（历史会话与用量保留）'"
             @click="removeClient(row)"
           >删除</el-button>
@@ -313,15 +308,11 @@ async function copySecret() {
 }
 
 async function toggle(row, enabled) {
-  if (!row.toggleable) {
-    ElMessage.warning('该调用方的认证方式由平台维护，不能在这里停用')
-    return
-  }
   if (!enabled) {
     try {
-      await ElMessageBox.confirm(`停用后使用 ${row.clientId} 的调用方将无法再通过身份交换，确认停用？`, '停用调用方', {
-        type: 'warning', confirmButtonText: '停用', cancelButtonText: '取消'
-      })
+      await ElMessageBox.confirm(
+        `停用后，使用 ${row.clientId} 的入口将不能再发起或继续对话（返回服务暂不可用）；登录、角色与管理功能不受影响，历史会话与用量保留。确认停用？`,
+        '停用调用方', { type: 'warning', confirmButtonText: '停用', cancelButtonText: '取消' })
     } catch (_) {
       return
     }
@@ -339,7 +330,7 @@ async function toggle(row, enabled) {
 }
 
 async function removeClient(row) {
-  if (!row.toggleable) return ElMessage.warning('该调用方的认证方式由平台维护，不能删除')
+  if (!row.deletable) return ElMessage.warning('平台内置调用方不能删除，只能停用')
   if (row.enabled) return ElMessage.warning('请先停用调用方再删除')
   let confirmId
   try {
