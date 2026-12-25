@@ -136,8 +136,10 @@
               <el-tag size="small" :type="node.tagType || 'info'">{{ node.label }}</el-tag>
               <span>{{ node.time }}</span>
               <span v-if="node.meta" class="node-meta">{{ node.meta }}</span>
+              <button v-if="node.collapsible" type="button" class="node-fold" :aria-expanded="!node.collapsed"
+                      @click="node.collapsed = !node.collapsed">{{ node.collapsed ? '展开' : '收起' }}</button>
             </div>
-            <div v-if="node.type === 'answer'" class="node-content" v-html="renderMarkdown(node.content)" />
+            <div v-if="node.type === 'answer'" v-show="!node.collapsed" class="node-content" v-html="renderMarkdown(node.content)" />
             <div v-else-if="node.content" class="node-content" :class="{ 'tool-error': node.error }">{{ node.content }}</div>
           </div>
         </div>
@@ -210,6 +212,27 @@ function setStatus(text, type = 'info') {
   statusType.value = type
 }
 
+// 有工具调用的轮次里，模型已流出的正文是过程说明：定格保留，不再追加后续轮次的增量
+function freezeStreamingAnswer(label) {
+  const last = nodes.value[nodes.value.length - 1]
+  if (last && last.type === 'answer' && last.streaming) {
+    last.streaming = false
+    if (label) {
+      last.label = label
+      last.tagType = 'info'
+      last.collapsible = true
+      last.collapsed = false
+    }
+  }
+}
+
+// 收尾时把过程文本折叠起来，只留最终回答；仍可点击「展开」查看
+function collapseProcessAnswers() {
+  for (const node of nodes.value) {
+    if (node.collapsible) node.collapsed = true
+  }
+}
+
 function scrollToBottom() {
   nextTick(() => {
     if (traceEl.value) traceEl.value.scrollTop = traceEl.value.scrollHeight
@@ -253,12 +276,14 @@ function applyEvent(name, data) {
       loadSessions()
       break
     case 'plan': {
+      freezeStreamingAnswer('过程')
       const steps = Array.isArray(data.steps) ? data.steps : []
       nodes.value.push(makeNode('plan', '决策计划',
         steps.map((s, i) => `${i + 1}. ${typeof s === 'string' ? s : JSON.stringify(s)}`).join('\n')))
       break
     }
     case 'tool_call':
+      freezeStreamingAnswer('过程')
       toolSteps.value += 1
       pendingToolAt = performance.now()
       setStatus(`调用 ${data.tool || '工具'}…`, 'warning')
@@ -287,18 +312,34 @@ function applyEvent(name, data) {
       setStatus('等待人工确认', 'warning')
       nodes.value.push(makeNode('confirm_request', '等待人工确认', data.message || '', { tagType: 'warning' }))
       break
+    case 'answer_delta': {
+      const delta = data.delta || ''
+      if (!delta) break
+      const last = nodes.value[nodes.value.length - 1]
+      if (last && last.type === 'answer' && last.streaming) {
+        last.content += delta
+      } else {
+        nodes.value.push({ ...makeNode('answer', '回答', delta, { tagType: 'success' }), streaming: true })
+      }
+      setStatus('生成回答中…', 'warning')
+      break
+    }
     case 'answer': {
       const content = data.content || ''
       const last = nodes.value[nodes.value.length - 1]
       if (last && last.type === 'answer' && last.streaming) {
-        last.content += content
+        last.content = content
+        last.streaming = false
       } else {
-        nodes.value.push({ ...makeNode('answer', '回答', content, { tagType: 'success' }), streaming: true })
+        nodes.value.push(makeNode('answer', '回答', content, { tagType: 'success' }))
       }
       setStatus('已生成回答', 'success')
+      collapseProcessAnswers()
       break
     }
     case 'error':
+      freezeStreamingAnswer('过程')
+      collapseProcessAnswers()
       if (data.traceId) traceId.value = data.traceId
       confirm.open = false
       setStatus('空闲')
@@ -307,6 +348,8 @@ function applyEvent(name, data) {
         { tagType: 'danger', error: true }))
       break
     case 'done': {
+      freezeStreamingAnswer()
+      collapseProcessAnswers()
       confirm.open = false
       setStatus('空闲')
       const parts = []

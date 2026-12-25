@@ -428,15 +428,6 @@ body {
   transform: translateY(1px);
 }
 
-.sidebar-foot {
-  margin-top: auto;
-  padding: 14px 10px 0;
-  border-top: 1px solid var(--hairline);
-  color: var(--faint);
-  font-size: 12px;
-  line-height: 1.6;
-}
-
 .topbar {
   grid-column: 2;
   grid-row: 1;
@@ -570,8 +561,7 @@ body {
 
 .layout.sidebar-collapsed .brand-text,
 .layout.sidebar-collapsed .nav-group-label,
-.layout.sidebar-collapsed .nav-label,
-.layout.sidebar-collapsed .sidebar-foot {
+.layout.sidebar-collapsed .nav-label {
   display: none;
 }
 
@@ -1599,6 +1589,19 @@ body {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.trace-node .node-fold {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.trace-node .node-fold:hover {
+  text-decoration: underline;
 }
 
 .trace-node.user {
