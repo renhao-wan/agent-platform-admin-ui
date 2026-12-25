@@ -9,7 +9,6 @@
         </div>
       </div>
       <NavMenu :collapsed="collapsed" />
-      <div class="sidebar-foot">面向存量业务系统的企业 AI 接入平台。终端用户入口为飞书机器人。</div>
     </aside>
 
     <header class="topbar">

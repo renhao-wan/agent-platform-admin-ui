@@ -30,6 +30,7 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import {
+  Avatar,
   ChatDotRound,
   Connection,
   Cpu,
@@ -72,6 +73,7 @@ const allGroups = [
       { to: '/identities', label: '入站身份绑定', icon: Postcard, perm: 'admin:identities' },
       { to: '/clients', label: '调用方', icon: Monitor, perm: 'admin:clients' },
       { to: '/mappings', label: '业务系统映射', icon: Share, perm: 'admin:mappings' },
+      { to: '/shared-accounts', label: '共享服务账号', icon: Avatar, perm: 'admin:sources' },
       { to: '/user-tokens', label: '个人令牌绑定', icon: Key, perm: 'admin:user-tokens' },
       { to: '/users', label: '用户管理', icon: User, perm: 'admin:users' },
       { to: '/rbac', label: '平台角色', icon: Lock, perm: 'admin:rbac' }

@@ -36,10 +36,7 @@
               :empty-text="hasFilters ? '没有匹配的来源，试试清除筛选条件' : '还没有登记契约来源'">
       <el-table-column v-if="visible.sourceKey" label="来源标识" min-width="140">
         <template #default="{ row }">
-          <span class="source-id">
-            <span class="mono">{{ row.sourceKey }}</span>
-            <el-tag size="small" type="info">{{ row.origin === 'ADMIN' ? '管理端' : '配置文件' }}</el-tag>
-          </span>
+          <span class="mono">{{ row.sourceKey }}</span>
         </template>
       </el-table-column>
       <el-table-column v-if="visible.identityMode" label="身份模式" width="128">
@@ -82,8 +79,7 @@
             <el-button text type="primary" size="small" :loading="row._syncing" @click="syncOne(row)">对账</el-button>
             <el-button text type="primary" size="small" @click="openForm(row)">编辑</el-button>
             <el-button v-if="row.status !== 'RETIRED'" text type="danger" size="small" @click="retire(row)">下线</el-button>
-            <el-button v-else-if="row.origin === 'ADMIN'" text type="danger" size="small"
-                       @click="purge(row)">彻底删除</el-button>
+            <el-button v-else text type="danger" size="small" @click="purge(row)">彻底删除</el-button>
           </span>
         </template>
       </el-table-column>
@@ -224,7 +220,6 @@
         <div v-if="detailRow">
           <div class="source-dialog-title">
             <span class="mono">{{ detailRow.sourceKey }}</span>
-            <el-tag size="small" type="info">{{ detailRow.origin === 'ADMIN' ? '管理端' : '配置文件' }}</el-tag>
           </div>
           <div class="source-dialog-sub">契约来源详情</div>
         </div>
